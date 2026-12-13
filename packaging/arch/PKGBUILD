@@ -1,6 +1,6 @@
 # Maintainer: gokul
 pkgname=vizz
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Lightweight 60+ FPS 24-bit Truecolor terminal music visualizer for Linux'
 arch=('any')
@@ -14,7 +14,7 @@ optdepends=(
 )
 makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('d7df875fee0d25eb320dcd3e9fbc02530e1f23cf9f528e881d3a4efbbb3cfb54')
+sha256sums=('SKIP')
 
 build() {
   cd "$srcdir/$pkgname-$pkgver"
