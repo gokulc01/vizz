@@ -7,19 +7,19 @@ import io
 import numpy as np
 import pytest
 
-from visualizer.audio.mock import MockAudioSource
-from visualizer.config import RuntimeState, VisualMode
-from visualizer.dsp import (
+from vizz.audio.mock import MockAudioSource
+from vizz.config import RuntimeState, VisualMode
+from vizz.dsp import (
     AudioMetricsProcessor,
     FFTProcessor,
     SpectrumSmoother,
     VectorscopeProcessor,
     WaveformProcessor,
 )
-from visualizer.main import parse_args, render_mode_frame
-from visualizer.ui.renderer import CellGrid, FrameRenderer
-from visualizer.ui.themes import THEMES, ThemeLUT, build_theme_lut_256, get_theme
-from visualizer.ui.views import ViewRegistry
+from vizz.main import parse_args, render_mode_frame
+from vizz.ui.renderer import CellGrid, FrameRenderer
+from vizz.ui.themes import THEMES, ThemeLUT, build_theme_lut_256, get_theme
+from vizz.ui.views import ViewRegistry
 
 
 def test_all_themes_have_unique_names_and_valid_256_luts() -> None:

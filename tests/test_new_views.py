@@ -6,19 +6,19 @@ import io
 
 import pytest
 
-from visualizer.audio.mock import MockAudioSource
-from visualizer.config import RuntimeState, VisualMode
-from visualizer.dsp import (
+from vizz.audio.mock import MockAudioSource
+from vizz.config import RuntimeState, VisualMode
+from vizz.dsp import (
     AudioMetricsProcessor,
     FFTProcessor,
     SpectrumSmoother,
     VectorscopeProcessor,
     WaveformProcessor,
 )
-from visualizer.main import render_mode_frame
-from visualizer.ui.renderer import CellGrid, FrameRenderer
-from visualizer.ui.themes import ThemeLUT, get_theme
-from visualizer.ui.views import ViewRegistry
+from vizz.main import render_mode_frame
+from vizz.ui.renderer import CellGrid, FrameRenderer
+from vizz.ui.themes import ThemeLUT, get_theme
+from vizz.ui.views import ViewRegistry
 
 NEW_MODES = (
     VisualMode.DOOM_FIRE,

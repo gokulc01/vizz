@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import numpy as np
 
-from visualizer.dsp import AudioMetricsProcessor
+from vizz.dsp import AudioMetricsProcessor
 
 
-def _sine_stereo(freq_hz: float, *, sample_rate: int = 48_000, n: int = 4096, amp: float = 0.8) -> np.ndarray:
+def _sine_stereo(
+    freq_hz: float, *, sample_rate: int = 48_000, n: int = 4096, amp: float = 0.8
+) -> np.ndarray:
     t = np.arange(n, dtype=np.float64) / sample_rate
     wave = (amp * np.sin(2.0 * np.pi * freq_hz * t)).astype(np.float32)
     return np.column_stack([wave, wave])

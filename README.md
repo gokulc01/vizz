@@ -153,7 +153,7 @@ A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux fea
 
 ### Not Supported
 - **Operating Systems:** Windows and macOS are not supported (`termios`/`tty`, `SIGWINCH`, and `pw-record`/`parec` are Linux-specific).
-- **Direct Audio Backends:** Native `libpipewire` C bindings, raw ALSA (`arecord`), and JACK are not implemented yet (can be added by implementing `AudioSource` in `src/visualizer/audio/`).
+- **Direct Audio Backends:** Native `libpipewire` C bindings, raw ALSA (`arecord`), and JACK are not implemented yet (can be added by implementing `AudioSource` in `src/vizz/audio/`).
 - **Audio File Playback:** `vizz` visualizes live system loopback audio (or `--demo`); it does not decode or play MP3/FLAC/WAV files directly.
 - **Non-Truecolor / 16-Color Terminals:** Rendering emits 24-bit `\x1b[38;2;R;G;Bm` / `\x1b[48;2;R;G;Bm` Truecolor escapes without an 8/16/256-color fallback.
 
@@ -183,7 +183,7 @@ cd packaging/arch && makepkg -si
 From the repository root:
 
 ```bash
-PYTHONPATH=src python3 -m visualizer
+PYTHONPATH=src python3 -m vizz
 ```
 
 ---
@@ -236,9 +236,9 @@ vizz --help              # Full options & keybindings
 ## Architecture & Testing
 
 `vizz` uses a strict three-layer architecture:
-- `src/visualizer/audio/` — Stereo PCM capture thread writing to a lock-free SPSC NumPy ring buffer (`buffer.py`).
-- `src/visualizer/dsp/` — Pure NumPy FFT, log-binning, smoothing, zero-crossing trigger, and `AudioMetrics` (3-band energy, spectral flux beat detection, 12-tone chromagram).
-- `src/visualizer/ui/` — Braille (`2×4`) & half-block (`▀`) canvases, 15 Truecolor themes, post-processing, and differential DEC 2026 ANSI rendering.
+- `src/vizz/audio/` — Stereo PCM capture thread writing to a lock-free SPSC NumPy ring buffer (`buffer.py`).
+- `src/vizz/dsp/` — Pure NumPy FFT, log-binning, smoothing, zero-crossing trigger, and `AudioMetrics` (3-band energy, spectral flux beat detection, 12-tone chromagram).
+- `src/vizz/ui/` — Braille (`2×4`) & half-block (`▀`) canvases, 15 Truecolor themes, post-processing, and differential DEC 2026 ANSI rendering.
 
 Run the automated test suite:
 

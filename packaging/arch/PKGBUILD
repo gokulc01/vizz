@@ -6,6 +6,7 @@ pkgdesc='Lightweight 60+ FPS 24-bit Truecolor terminal music visualizer for Linu
 arch=('any')
 url='https://github.com/gokul/vizz'
 license=('MIT')
+options=(!debug)
 depends=('python' 'python-numpy')
 optdepends=(
   'pipewire-audio: native PipeWire loopback via pw-record'
@@ -25,5 +26,6 @@ build() {
 package() {
   cd "$_repo_root"
   python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 docs/vizz.1 "$pkgdir/usr/share/man/man1/vizz.1"
 }

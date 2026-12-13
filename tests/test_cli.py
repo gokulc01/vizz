@@ -6,10 +6,10 @@ import shutil
 
 import pytest
 
-from visualizer import __version__
-from visualizer.config import VisualMode
-from visualizer.main import main
-from visualizer.ui.themes import THEMES
+from vizz import __version__
+from vizz.config import VisualMode
+from vizz.main import main
+from vizz.ui.themes import THEMES
 
 
 def test_cli_help_and_version(capsys: pytest.CaptureFixture[str]) -> None:

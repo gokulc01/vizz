@@ -7,7 +7,7 @@ import threading
 import numpy as np
 import pytest
 
-from visualizer.buffer import SPSCRingBuffer
+from vizz.buffer import SPSCRingBuffer
 
 
 def test_ring_buffer_zero_pads_when_partially_filled() -> None:

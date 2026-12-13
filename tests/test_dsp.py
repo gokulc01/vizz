@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from visualizer.audio.mock import MockAudioSource
-from visualizer.dsp import FFTProcessor, SpectrumSmoother, VectorscopeProcessor, WaveformProcessor
+from vizz.audio.mock import MockAudioSource
+from vizz.dsp import FFTProcessor, SpectrumSmoother, VectorscopeProcessor, WaveformProcessor
 
 
 def test_fft_440hz_sine_peaks_at_440hz_bin() -> None:

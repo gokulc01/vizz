@@ -6,9 +6,9 @@ import io
 
 import numpy as np
 
-from visualizer.ui.renderer import CellGrid, FrameRenderer
-from visualizer.ui.themes import ThemeLUT, get_theme
-from visualizer.ui.views.helix import DoubleHelixView
+from vizz.ui.renderer import CellGrid, FrameRenderer
+from vizz.ui.themes import ThemeLUT, get_theme
+from vizz.ui.views.helix import DoubleHelixView
 
 
 def test_helix_stereo_asymmetry_left_vs_right() -> None:

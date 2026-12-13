@@ -6,9 +6,9 @@ import io
 
 import numpy as np
 
-from visualizer.ui.renderer import CellGrid, FrameRenderer
-from visualizer.ui.themes import ThemeLUT, get_theme
-from visualizer.ui.views.radial import RadialSpectrumView
+from vizz.ui.renderer import CellGrid, FrameRenderer
+from vizz.ui.themes import ThemeLUT, get_theme
+from vizz.ui.views.radial import RadialSpectrumView
 
 
 def test_radial_spoke_and_peak_hold_decay() -> None:

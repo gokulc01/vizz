@@ -7,7 +7,7 @@ import shutil
 import numpy as np
 import pytest
 
-from visualizer.audio import (
+from vizz.audio import (
     AudioBackendError,
     MockAudioSource,
     PipeWireSource,
@@ -29,12 +29,16 @@ def test_mock_audio_source_is_deterministic_stereo() -> None:
 def test_backend_detection_prefers_pipewire_then_pulseaudio(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}" if name == "pw-record" else None)
+    monkeypatch.setattr(
+        shutil, "which", lambda name: f"/usr/bin/{name}" if name == "pw-record" else None
+    )
     src_pw = detect_audio_backend("auto")
     assert isinstance(src_pw, PipeWireSource)
     assert src_pw.channels == 2
 
-    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}" if name == "parec" else None)
+    monkeypatch.setattr(
+        shutil, "which", lambda name: f"/usr/bin/{name}" if name == "parec" else None
+    )
     src_pa = detect_audio_backend("auto")
     assert isinstance(src_pa, PulseAudioSource)
     assert src_pa.channels == 2

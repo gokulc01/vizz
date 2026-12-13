@@ -6,9 +6,9 @@ import io
 
 import numpy as np
 
-from visualizer.ui.postprocess import FXMode, PostProcessor
-from visualizer.ui.renderer import CellGrid, FrameRenderer
-from visualizer.ui.themes import FG_DEFAULT, FG_PEAK, RGB_INDEX_BASE, ThemeLUT, get_theme
+from vizz.ui.postprocess import FXMode, PostProcessor
+from vizz.ui.renderer import CellGrid, FrameRenderer
+from vizz.ui.themes import FG_DEFAULT, FG_PEAK, RGB_INDEX_BASE, ThemeLUT, get_theme
 
 
 def test_postprocess_zero_overhead_when_off_or_idle() -> None:
@@ -35,7 +35,9 @@ def test_postprocess_zero_overhead_when_off_or_idle() -> None:
     buf_b = io.BytesIO()
     ren_b = FrameRenderer(stream=buf_b)
     p_before = ren_a.render(grid, lut)
-    dx, dy = pp.apply(grid, lut, fx_mode=FXMode.SHAKE_CHROMA, bass=0.2, beat_triggered=False, dt=1 / 60)
+    dx, dy = pp.apply(
+        grid, lut, fx_mode=FXMode.SHAKE_CHROMA, bass=0.2, beat_triggered=False, dt=1 / 60
+    )
     assert (dx, dy) == (0, 0)
     assert pp.trauma == 0.0
     p_after = ren_b.render(grid, lut)

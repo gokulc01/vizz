@@ -7,12 +7,21 @@ name = "vizz"
 version = "0.1.0"
 description = "Lightweight 60+ FPS 24-bit Truecolor terminal music visualizer for Linux"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "numpy>=1.26",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "build>=1.2",
+]
+
 [project.scripts]
-vizz = "visualizer.main:main"
+vizz = "vizz.main:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -20,3 +29,16 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests", "benchmarks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

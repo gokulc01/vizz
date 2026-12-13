@@ -6,9 +6,9 @@ import io
 
 import numpy as np
 
-from visualizer.ui.renderer import CellGrid, FrameRenderer
-from visualizer.ui.themes import ThemeLUT, get_theme
-from visualizer.ui.views.orbital import OrbitalHarmonicsView
+from vizz.ui.renderer import CellGrid, FrameRenderer
+from vizz.ui.themes import ThemeLUT, get_theme
+from vizz.ui.views.orbital import OrbitalHarmonicsView
 
 
 def test_orbital_stability_over_1200_extreme_frames() -> None:

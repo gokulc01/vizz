@@ -6,11 +6,11 @@ import io
 
 import numpy as np
 
-from visualizer.config import RuntimeState, VisualMode
-from visualizer.ui.math3d import project_clipped_segment, project_points
-from visualizer.ui.renderer import CellGrid, FrameRenderer
-from visualizer.ui.themes import ThemeLUT, get_theme
-from visualizer.ui.views.terrain import SynthwaveTerrainView
+from vizz.config import RuntimeState, VisualMode
+from vizz.ui.math3d import project_clipped_segment, project_points
+from vizz.ui.renderer import CellGrid, FrameRenderer
+from vizz.ui.themes import ThemeLUT, get_theme
+from vizz.ui.views.terrain import SynthwaveTerrainView
 
 
 def test_terrain_ring_buffer_wrap_around_and_flat_silence_baseline() -> None:
@@ -42,7 +42,9 @@ def test_terrain_ring_buffer_wrap_around_and_flat_silence_baseline() -> None:
 def test_near_plane_clipping_and_extreme_gain_bounds_safety() -> None:
     p_behind = np.array([0.0, -1.0, -0.5], dtype=np.float32)
     p_front = np.array([2.0, -1.0, 2.0], dtype=np.float32)
-    seg = project_clipped_segment(p_behind, p_front, sub_w=120, sub_h=80, fov_scale=90.0, near_z=0.45)
+    seg = project_clipped_segment(
+        p_behind, p_front, sub_w=120, sub_h=80, fov_scale=90.0, near_z=0.45
+    )
     assert seg is not None
     assert all(isinstance(v, int) for v in seg)
 

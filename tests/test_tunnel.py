@@ -6,9 +6,9 @@ import io
 
 import numpy as np
 
-from visualizer.ui.renderer import CellGrid, FrameRenderer
-from visualizer.ui.themes import ThemeLUT, get_theme
-from visualizer.ui.views.tunnel import WormholeTunnelView
+from vizz.ui.renderer import CellGrid, FrameRenderer
+from vizz.ui.themes import ThemeLUT, get_theme
+from vizz.ui.views.tunnel import WormholeTunnelView
 
 
 def test_tunnel_ring_recycling_wraps_and_maintains_strict_depth_order() -> None:

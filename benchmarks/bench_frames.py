@@ -5,13 +5,19 @@ from __future__ import annotations
 import io
 import time
 
-from visualizer.audio.mock import MockAudioSource
-from visualizer.config import RuntimeState, VisualMode
-from visualizer.dsp import FFTProcessor, SpectrumSmoother, VectorscopeProcessor, WaveformProcessor
-from visualizer.main import render_mode_frame
-from visualizer.ui.renderer import CellGrid, FrameRenderer
-from visualizer.ui.themes import ThemeLUT, get_theme
-from visualizer.ui.views import ViewRegistry
+from vizz.audio.mock import MockAudioSource
+from vizz.config import RuntimeState, VisualMode
+from vizz.dsp import (
+    AudioMetricsProcessor,
+    FFTProcessor,
+    SpectrumSmoother,
+    VectorscopeProcessor,
+    WaveformProcessor,
+)
+from vizz.main import render_mode_frame
+from vizz.ui.renderer import CellGrid, FrameRenderer
+from vizz.ui.themes import ThemeLUT, get_theme
+from vizz.ui.views import ViewRegistry
 
 WIDTH = 120
 HEIGHT = 40
@@ -27,6 +33,7 @@ def run_benchmark() -> bool:
     grid = CellGrid(WIDTH, HEIGHT)
     views = ViewRegistry(width=WIDTH, height=plot_height)
     fft_proc = FFTProcessor(sample_rate=48_000, fft_size=2048, num_bins=WIDTH)
+    metrics_proc = AudioMetricsProcessor(sample_rate=48_000, fft_size=2048)
     mono_smoother = SpectrumSmoother(num_bins=WIDTH, channels=1)
     stereo_smoother = SpectrumSmoother(num_bins=WIDTH, channels=2)
     wave_proc = WaveformProcessor(width=WIDTH * 2)
@@ -40,7 +47,9 @@ def run_benchmark() -> bool:
     renderer = FrameRenderer(stream=sink)
 
     all_ok = True
-    print(f"Benchmarking {len(VisualMode)} modes at {WIDTH}x{HEIGHT} ({FRAMES_PER_MODE} frames each):")
+    print(
+        f"Benchmarking {len(VisualMode)} modes at {WIDTH}x{HEIGHT} ({FRAMES_PER_MODE} frames each):"
+    )
 
     for mode in VisualMode:
         renderer.invalidate()
@@ -57,6 +66,7 @@ def run_benchmark() -> bool:
                 grid=grid,
                 sample_window=window,
                 fft_proc=fft_proc,
+                metrics_proc=metrics_proc,
                 mono_smoother=mono_smoother,
                 stereo_smoother=stereo_smoother,
                 wave_proc=wave_proc,

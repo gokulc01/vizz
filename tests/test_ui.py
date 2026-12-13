@@ -4,22 +4,20 @@ from __future__ import annotations
 
 import io
 
-import numpy as np
-
-from visualizer.audio.mock import MockAudioSource
-from visualizer.config import RuntimeState, VisualMode
-from visualizer.dsp import (
+from vizz.audio.mock import MockAudioSource
+from vizz.config import RuntimeState, VisualMode
+from vizz.dsp import (
     AudioMetricsProcessor,
     FFTProcessor,
     SpectrumSmoother,
     VectorscopeProcessor,
     WaveformProcessor,
 )
-from visualizer.main import render_mode_frame
-from visualizer.ui.canvas import BrailleCanvas, HalfBlockCanvas
-from visualizer.ui.renderer import CellGrid, FrameRenderer
-from visualizer.ui.themes import THEMES, ThemeLUT, get_theme
-from visualizer.ui.views import ViewRegistry
+from vizz.main import render_mode_frame
+from vizz.ui.canvas import BrailleCanvas, HalfBlockCanvas
+from vizz.ui.renderer import CellGrid, FrameRenderer
+from vizz.ui.themes import THEMES, ThemeLUT, get_theme
+from vizz.ui.views import ViewRegistry
 
 
 def test_theme_lut_quantized_truecolor_and_resize() -> None:
@@ -221,16 +219,16 @@ def test_zero_unbounded_growth_across_mode_switches_and_resizes() -> None:
     import gc
     import tracemalloc
 
-    from visualizer.audio.mock import MockAudioSource
-    from visualizer.config import RuntimeState
-    from visualizer.dsp import (
+    from vizz.audio.mock import MockAudioSource
+    from vizz.config import RuntimeState
+    from vizz.dsp import (
         AudioMetricsProcessor,
         FFTProcessor,
         SpectrumSmoother,
         VectorscopeProcessor,
         WaveformProcessor,
     )
-    from visualizer.main import render_mode_frame
+    from vizz.main import render_mode_frame
 
     sizes = [(40, 12), (120, 40), (200, 50)]
     _, theme = get_theme("nord")
@@ -256,9 +254,20 @@ def test_zero_unbounded_growth_across_mode_switches_and_resizes() -> None:
         for m in VisualMode:
             renderer.invalidate()
             render_mode_frame(
-                m, grid=grid, sample_window=window, fft_proc=fft_proc, metrics_proc=metrics_proc,
-                mono_smoother=mono_smoother, stereo_smoother=stereo_smoother, wave_proc=wave_proc,
-                vector_proc=vector_proc, views=views, lut=lut, state=state, backend_name="test", dt=1/60,
+                m,
+                grid=grid,
+                sample_window=window,
+                fft_proc=fft_proc,
+                metrics_proc=metrics_proc,
+                mono_smoother=mono_smoother,
+                stereo_smoother=stereo_smoother,
+                wave_proc=wave_proc,
+                vector_proc=vector_proc,
+                views=views,
+                lut=lut,
+                state=state,
+                backend_name="test",
+                dt=1 / 60,
             )
             renderer.render(grid, lut)
             sink.seek(0)
@@ -275,9 +284,20 @@ def test_zero_unbounded_growth_across_mode_switches_and_resizes() -> None:
             for m in VisualMode:
                 renderer.invalidate()
                 render_mode_frame(
-                    m, grid=grid, sample_window=window, fft_proc=fft_proc, metrics_proc=metrics_proc,
-                    mono_smoother=mono_smoother, stereo_smoother=stereo_smoother, wave_proc=wave_proc,
-                    vector_proc=vector_proc, views=views, lut=lut, state=state, backend_name="test", dt=1/60,
+                    m,
+                    grid=grid,
+                    sample_window=window,
+                    fft_proc=fft_proc,
+                    metrics_proc=metrics_proc,
+                    mono_smoother=mono_smoother,
+                    stereo_smoother=stereo_smoother,
+                    wave_proc=wave_proc,
+                    vector_proc=vector_proc,
+                    views=views,
+                    lut=lut,
+                    state=state,
+                    backend_name="test",
+                    dt=1 / 60,
                 )
                 renderer.render(grid, lut)
                 sink.seek(0)
