@@ -193,7 +193,7 @@ class OrbitalHarmonicsView:
         if sub_w < 4 or sub_h < 4:
             return
 
-        dt_safe = min(0.05, max(1e-4, dt))
+        dt_safe = min(0.25, max(1e-4, dt))
         bass_c = min(1.0, max(0.0, bass))
         treble_c = min(1.0, max(0.0, treble))
         beat_c = min(1.0, max(0.0, beat_intensity))
@@ -221,7 +221,10 @@ class OrbitalHarmonicsView:
                     self._vel[top_mask, 0] += tx * np.float32(0.35)
                     self._vel[top_mask, 1] += ty * np.float32(0.35)
 
-            self._verlet_step(g_eff, dt_safe)
+            substeps = max(1, min(6, math.ceil(dt_safe / 0.02)))
+            sub_dt = dt_safe / substeps
+            for _ in range(substeps):
+                self._verlet_step(g_eff, sub_dt)
             self._append_trail()
 
             if self._shock_alpha > 0.02:

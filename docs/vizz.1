@@ -26,6 +26,9 @@ Initial post-processing effect (default: \fBoff\fR).
 .TP
 .BI \-\-fps " {15,30,60,90}"
 Target frame rate preset (default: \fB60\fR).
+.TP
+.BI \-\-speed " FACTOR"
+Animation/simulation speed multiplier in [0.2, 3.0] (default: \fB1.0\fR).
 .SS Audio
 .TP
 .BI \-\-backend " {auto,pipewire,pulseaudio,mock}"
@@ -74,6 +77,12 @@ Increase / decrease input gain.
 .TP
 .BR ] " / " [
 Increase / decrease smoothing factor.
+.TP
+.BR . " / " ,
+Increase / decrease animation speed (0.2x \- 3.0x).
+.TP
+.B v
+Toggle top status bar (HUD) on / off.
 .TP
 .B Space
 Pause / freeze current frame.

@@ -22,6 +22,7 @@ class DoomFireView:
         self._decay: NDArray[np.int16] = np.zeros((0, 0), dtype=np.int16)
         self._wind: NDArray[np.int16] = np.zeros((0, 0), dtype=np.int16)
         self._src_col: NDArray[np.intp] = np.zeros((0, 0), dtype=np.intp)
+        self._step_accum: float = 0.0
         self._ensure_size(width, height)
 
     def _ensure_size(self, width: int, plot_height: int) -> None:
@@ -49,6 +50,7 @@ class DoomFireView:
         *,
         lut: ThemeLUT,
         beat_intensity: float = 0.0,
+        dt: float = 1.0 / 60.0,
         row_offset: int = 0,
         step: bool = True,
     ) -> None:
@@ -57,7 +59,13 @@ class DoomFireView:
         self._ensure_size(grid.width, plot_height)
         sub_h, w = self._fire.shape
 
+        n_steps = 0
         if step and sub_h >= 2 and w >= 1:
+            self._step_accum += min(4.0, max(0.0, float(dt) * 60.0))
+            n_steps = int(self._step_accum)
+            self._step_accum -= n_steps
+
+        if n_steps > 0:
             n = min(w, len(bins))
             if n > 0:
                 bin_arr = np.asarray(bins[:n], dtype=np.float32)
@@ -71,16 +79,17 @@ class DoomFireView:
                 if n < w:
                     self._fire[-1, n:] = 0
 
-            decay = self._rng.integers(0, 4, size=(sub_h - 1, w), dtype=np.int16)
-            wind = self._rng.integers(-1, 2, size=(sub_h - 1, w), dtype=np.int16)
-            np.add(self._col_idx, wind, out=self._src_col)
-            np.clip(self._src_col, 0, w - 1, out=self._src_col)
-            np.subtract(
-                self._fire[1:, :][self._row_idx, self._src_col],
-                decay,
-                out=self._fire[:-1, :],
-            )
-            np.maximum(0, self._fire[:-1, :], out=self._fire[:-1, :])
+            for _ in range(n_steps):
+                decay = self._rng.integers(0, 4, size=(sub_h - 1, w), dtype=np.int16)
+                wind = self._rng.integers(-1, 2, size=(sub_h - 1, w), dtype=np.int16)
+                np.add(self._col_idx, wind, out=self._src_col)
+                np.clip(self._src_col, 0, w - 1, out=self._src_col)
+                np.subtract(
+                    self._fire[1:, :][self._row_idx, self._src_col],
+                    decay,
+                    out=self._fire[:-1, :],
+                )
+                np.maximum(0, self._fire[:-1, :], out=self._fire[:-1, :])
 
         np.copyto(self._canvas._pixels, self._fire)
         self._canvas._pixels[self._fire <= 1] = BG_DEFAULT

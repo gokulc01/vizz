@@ -126,7 +126,7 @@ def test_all_modes_render_and_cycle_cleanly() -> None:
 
     assert len(set(seen)) == len(VisualMode)
     assert mode == VisualMode.SPECTRUM
-    assert mode.prev() == VisualMode.RADIAL
+    assert mode.prev() == VisualMode.GRAVITY_SWARM
 
 
 def _apply_ansi_to_screen(

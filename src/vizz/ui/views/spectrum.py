@@ -10,18 +10,22 @@ from vizz.ui.themes import BG_DEFAULT, FG_HEADER, FG_PEAK, ThemeLUT
 BLOCKS = " ▁▂▃▄▅▆▇█"
 
 MODE_LABELS: dict[str, str] = {
-    "spectrum": "1/12 Spectrum",
-    "vectorscope": "2/12 Stereo Vectorscope",
-    "waveform": "3/12 Oscilloscope",
-    "mirror_spectrum": "4/12 Stereo Mirror",
-    "doom_fire": "5/12 DOOM Fire",
-    "wireframe": "6/12 3D Wireframe",
-    "terrain": "7/12 Synthwave Terrain",
-    "lorenz": "8/12 Lorenz Attractor",
-    "helix": "9/12 3D Double Helix",
-    "tunnel": "10/12 Wormhole Tunnel",
-    "orbital": "11/12 Orbital Harmonics",
-    "radial": "12/12 Radial Spectrum",
+    "spectrum": "1/16 Spectrum",
+    "vectorscope": "2/16 Stereo Vectorscope",
+    "waveform": "3/16 Oscilloscope",
+    "mirror_spectrum": "4/16 Stereo Mirror",
+    "doom_fire": "5/16 DOOM Fire",
+    "wireframe": "6/16 3D Wireframe",
+    "terrain": "7/16 Synthwave Terrain",
+    "lorenz": "8/16 Lorenz Attractor",
+    "helix": "9/16 3D Double Helix",
+    "tunnel": "10/16 Wormhole Tunnel",
+    "orbital": "11/16 Orbital Harmonics",
+    "radial": "12/16 Radial Spectrum",
+    "kaleidoscope": "13/16 Kaleidoscope",
+    "moire": "14/16 Moire Waves",
+    "mesh_grid": "15/16 3D Ripple Mesh",
+    "gravity_swarm": "16/16 Gravity Swarm",
 }
 
 
@@ -36,17 +40,21 @@ def write_status_bar(
     fps: float,
     paused: bool,
     fx: str = "off",
+    speed: float = 1.0,
+    auto_scale: bool = True,
 ) -> int:
     """Write status header to row 0 if height >= 3. Returns plot row_offset."""
     if grid.height < 3:
         return 0
     state = "PAUSED" if paused else f"{fps:4.0f}fps"
+    agc_lbl = "ON" if auto_scale else "OFF"
     label = MODE_LABELS.get(mode, mode)
     badge = f" [{label}]"
     rest = (
-        f" theme:{theme} fx:{fx} src:{backend} "
-        f"gain:{gain:.1f}x smooth:{smoothing:.2f} {state} "
-        "| Tab/S-Tab:mode t:theme x:fx f:fps +/-:gain [/]:smooth spc:pause q:quit"
+        f" theme:{theme} fx:{fx} agc:{agc_lbl} src:{backend} "
+        f"gain:{gain:.1f}x smooth:{smoothing:.2f} spd:{speed:.1f}x {state} "
+        "| Tab/S-Tab:mode t:theme x:fx g:agc f:fps +/-:gain [/]:smooth "
+        ",/.:spd v:hud spc:pause q:quit"
     )
     grid.set_text(0, 0, badge[: grid.width], fg_idx=FG_PEAK)
     if len(badge) < grid.width:

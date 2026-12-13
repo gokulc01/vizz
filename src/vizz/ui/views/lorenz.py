@@ -174,16 +174,17 @@ class LorenzView:
         self._rho += 0.25 * (target_rho - self._rho)
 
         if animate:
-            substeps = 4 + int(round(8.0 * beat_c))
+            dt_safe = min(0.25, max(1e-4, float(dt)))
+            substeps = max(1, min(36, int(round((4 + 8.0 * beat_c) * (dt_safe * 60.0)))))
             for _ in range(substeps):
                 self._rk4_step(self._rho)
                 self._append_point()
 
             self._ang_vel_boost = max(self._ang_vel_boost * 0.88, beat_c * 1.8)
             ang_speed = 0.55 + self._ang_vel_boost + 0.4 * mid_c
-            self._yaw += dt * 0.75 * ang_speed
-            self._pitch += dt * 0.35 * ang_speed
-            self._roll += dt * 0.15 * ang_speed
+            self._yaw += dt_safe * 0.75 * ang_speed
+            self._pitch += dt_safe * 0.35 * ang_speed
+            self._roll += dt_safe * 0.15 * ang_speed
 
         n = self._count
         if n < 2:

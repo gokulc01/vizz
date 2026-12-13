@@ -57,3 +57,73 @@ class SpectrumSmoother:
         np.maximum(self._peaks, self._smoothed, out=self._peaks)
 
         return self._smoothed, self._peaks
+
+
+class AutoScaler:
+    """Zero-allocation asymmetric AGC peak follower with soft tanh saturation."""
+
+    def __init__(
+        self,
+        *,
+        min_floor: float = 0.10,
+        percentile: float = 95.0,
+        attack_rate: float = 0.45,
+        release_rate: float = 0.035,
+        bipolar: bool = False,
+    ) -> None:
+        self._min_floor = max(1e-4, float(min_floor))
+        self._percentile = min(100.0, max(1.0, float(percentile)))
+        self._attack_rate = min(0.99, max(0.01, float(attack_rate)))
+        self._release_rate = min(0.99, max(0.001, float(release_rate)))
+        self._bipolar = bool(bipolar)
+        self._peak_ref: float = self._min_floor
+        self._abs_scratch: NDArray[np.float32] = np.zeros(0, dtype=np.float32)
+
+    @property
+    def peak_ref(self) -> float:
+        """Current tracked peak reference level."""
+        return self._peak_ref
+
+    def reset(self) -> None:
+        """Reset tracked peak reference back to ``min_floor``."""
+        self._peak_ref = self._min_floor
+
+    def scale_into(
+        self,
+        src: NDArray[np.float32],
+        out: NDArray[np.float32],
+        *,
+        dt: float = 1.0 / 60.0,
+        gain: float = 1.0,
+    ) -> NDArray[np.float32]:
+        """Normalize ``src`` by tracked peak into ``out`` with soft headroom saturation."""
+        if src.size == 0:
+            return out
+
+        if self._percentile >= 100.0:
+            frame_peak = max(abs(float(np.min(src))), abs(float(np.max(src))))
+        else:
+            if self._abs_scratch.shape != src.shape:
+                self._abs_scratch = np.zeros(src.shape, dtype=np.float32)
+            np.abs(src, out=self._abs_scratch)
+            frame_peak = float(np.percentile(self._abs_scratch, self._percentile))
+
+        if not np.isfinite(frame_peak):
+            frame_peak = self._min_floor
+
+        frame_scale = min(max(dt * 60.0, 0.1), 4.0)
+        rate = self._attack_rate if frame_peak > self._peak_ref else self._release_rate
+        alpha = min(0.99, rate * frame_scale)
+        self._peak_ref = max(
+            self._min_floor,
+            self._peak_ref + alpha * (frame_peak - self._peak_ref),
+        )
+
+        scale = np.float32((1.4 * max(0.0, float(gain))) / self._peak_ref)
+        np.multiply(src, scale, out=out)
+        np.tanh(out, out=out)
+        if self._bipolar:
+            np.clip(out, np.float32(-1.0), np.float32(1.0), out=out)
+        else:
+            np.clip(out, np.float32(0.0), np.float32(1.0), out=out)
+        return out

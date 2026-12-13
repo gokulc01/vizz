@@ -18,6 +18,7 @@ from vizz.config import FPS_PRESETS, AudioConfig, RuntimeState, VisualizerConfig
 from vizz.dsp import (
     AudioMetrics,
     AudioMetricsProcessor,
+    AutoScaler,
     FFTProcessor,
     SpectrumSmoother,
     VectorscopeProcessor,
@@ -44,9 +45,12 @@ live keybindings:
   Shift+Tab      Cycle visualization mode backward
   t / T          Cycle color theme forward / backward
   x              Cycle post-processing FX (off -> shake -> chroma)
+  g              Toggle Auto-Gain Control (AGC) on / off
   f              Cycle target FPS (15 -> 30 -> 60 -> 90)
   + / -          Increase / decrease input gain
   ] / [          Increase / decrease smoothing
+  . / ,          Increase / decrease animation speed (0.2x - 3.0x)
+  v              Toggle top status bar (HUD) on / off
   Space          Pause / freeze current frame
   q / Ctrl+C     Quit and restore terminal
 """
@@ -92,6 +96,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=60,
         help="Target frame rate preset (default: 60)",
     )
+    perf_group.add_argument(
+        "--speed",
+        type=float,
+        default=1.0,
+        help="Animation/simulation speed multiplier in [0.2, 3.0] (default: 1.0)",
+    )
 
     audio_group = parser.add_argument_group("Audio")
     audio_group.add_argument(
@@ -134,7 +144,13 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="List all available Truecolor themes and exit",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if not (RuntimeState.MIN_SPEED <= args.speed <= RuntimeState.MAX_SPEED):
+        parser.error(
+            f"--speed must be between {RuntimeState.MIN_SPEED} and {RuntimeState.MAX_SPEED}, "
+            f"got {args.speed}"
+        )
+    return args
 
 
 def _audio_producer_loop(
@@ -165,6 +181,8 @@ def _apply_actions(
     plot_h: int,
     renderer: FrameRenderer,
     post_proc: PostProcessor | None = None,
+    fft_scaler: AutoScaler | None = None,
+    wave_scaler: AutoScaler | None = None,
 ) -> None:
     """Apply user keybinding actions to runtime state."""
     for action in actions:
@@ -172,9 +190,17 @@ def _apply_actions(
             state.running = False
         elif action is Action.CYCLE_MODE_NEXT:
             state.mode = state.mode.next()
+            if fft_scaler is not None:
+                fft_scaler.reset()
+            if wave_scaler is not None:
+                wave_scaler.reset()
             renderer.invalidate()
         elif action is Action.CYCLE_MODE_PREV:
             state.mode = state.mode.prev()
+            if fft_scaler is not None:
+                fft_scaler.reset()
+            if wave_scaler is not None:
+                wave_scaler.reset()
             renderer.invalidate()
         elif action is Action.CYCLE_THEME:
             idx, theme = get_theme(state.theme_index + 1)
@@ -194,12 +220,25 @@ def _apply_actions(
             state.adjust_smoothing(0.05)
         elif action is Action.SMOOTH_DOWN:
             state.adjust_smoothing(-0.05)
+        elif action is Action.SPEED_UP:
+            state.adjust_speed(0.1)
+        elif action is Action.SPEED_DOWN:
+            state.adjust_speed(-0.1)
         elif action is Action.CYCLE_FPS:
             state.cycle_fps()
         elif action is Action.CYCLE_FX:
             state.fx_mode = FXMode(state.fx_mode).next().value
             if post_proc is not None:
                 post_proc.reset()
+            renderer.invalidate()
+        elif action is Action.TOGGLE_AGC:
+            state.auto_scale = not state.auto_scale
+            if fft_scaler is not None:
+                fft_scaler.reset()
+            if wave_scaler is not None:
+                wave_scaler.reset()
+        elif action is Action.TOGGLE_HUD:
+            state.show_hud = not state.show_hud
             renderer.invalidate()
         elif action is Action.TOGGLE_PAUSE:
             state.paused = not state.paused
@@ -221,34 +260,58 @@ def render_mode_frame(
     state: RuntimeState,
     backend_name: str,
     dt: float,
+    fft_scaler: AutoScaler | None = None,
+    wave_scaler: AutoScaler | None = None,
 ) -> None:
     """Run the active DSP pipeline and populate ``grid`` for ``mode``."""
     grid.clear()
     _, active_theme = get_theme(state.theme_index)
-    row_offset = write_status_bar(
-        grid,
-        mode=mode.value,
-        theme=active_theme.name,
-        backend=backend_name,
-        gain=state.gain,
-        smoothing=state.smoothing,
-        fps=state.fps_actual,
-        paused=state.paused,
-        fx=state.fx_mode,
-    )
+    if state.show_hud:
+        row_offset = write_status_bar(
+            grid,
+            mode=mode.value,
+            theme=active_theme.name,
+            backend=backend_name,
+            gain=state.gain,
+            smoothing=state.smoothing,
+            fps=state.fps_actual,
+            paused=state.paused,
+            fx=state.fx_mode,
+            speed=state.speed,
+            auto_scale=state.auto_scale,
+        )
+    else:
+        row_offset = 1 if grid.height >= 3 else 0
+    sim_dt = dt * state.speed
 
     if mode is VisualMode.SPECTRUM:
-        raw_bins = fft_proc.process(sample_window, gain=state.gain)
+        use_agc = state.auto_scale and fft_scaler is not None
+        raw_bins = fft_proc.process(sample_window, gain=1.0 if use_agc else state.gain)
+        if use_agc:
+            assert fft_scaler is not None
+            fft_scaler.scale_into(raw_bins, raw_bins, dt=dt, gain=state.gain)
         smooth_bins, peaks = mono_smoother.update(raw_bins, dt=dt, smoothing=state.smoothing)
         views.spectrum.render(grid, smooth_bins, peaks, lut=lut, row_offset=row_offset)
     elif mode is VisualMode.VECTORSCOPE:
-        points = vector_proc.process(sample_window, gain=state.gain)
+        use_agc = state.auto_scale and wave_scaler is not None
+        points = vector_proc.process(sample_window, gain=1.0 if use_agc else state.gain)
+        if use_agc:
+            assert wave_scaler is not None
+            wave_scaler.scale_into(points, points, dt=dt, gain=state.gain)
         views.vectorscope.render(grid, points, lut=lut, row_offset=row_offset)
     elif mode is VisualMode.WAVEFORM:
-        wave_samples = wave_proc.process(sample_window, gain=state.gain)
+        use_agc = state.auto_scale and wave_scaler is not None
+        wave_samples = wave_proc.process(sample_window, gain=1.0 if use_agc else state.gain)
+        if use_agc:
+            assert wave_scaler is not None
+            wave_scaler.scale_into(wave_samples, wave_samples, dt=dt, gain=state.gain)
         views.waveform.render(grid, wave_samples, lut=lut, row_offset=row_offset)
     elif mode is VisualMode.MIRROR_SPECTRUM:
-        stereo_bins = fft_proc.process_stereo(sample_window, gain=state.gain)
+        use_agc = state.auto_scale and fft_scaler is not None
+        stereo_bins = fft_proc.process_stereo(sample_window, gain=1.0 if use_agc else state.gain)
+        if use_agc:
+            assert fft_scaler is not None
+            fft_scaler.scale_into(stereo_bins, stereo_bins, dt=dt, gain=state.gain)
         smooth_stereo, stereo_peaks = stereo_smoother.update(
             stereo_bins,
             dt=dt,
@@ -280,6 +343,7 @@ def render_mode_frame(
             smooth_bins,
             lut=lut,
             beat_intensity=beat_int,
+            dt=sim_dt,
             row_offset=row_offset,
             step=not state.paused,
         )
@@ -298,7 +362,7 @@ def render_mode_frame(
             treble=metrics.treble,
             beat_intensity=metrics.beat_intensity,
             lut=lut,
-            dt=dt,
+            dt=sim_dt,
             row_offset=row_offset,
             animate=not state.paused,
         )
@@ -323,7 +387,7 @@ def render_mode_frame(
             treble=metrics.treble if metrics is not None else 0.0,
             beat_intensity=metrics.beat_intensity if metrics is not None else 0.0,
             lut=lut,
-            dt=dt,
+            dt=sim_dt,
             row_offset=row_offset,
             animate=not state.paused,
         )
@@ -342,7 +406,7 @@ def render_mode_frame(
             treble=metrics.treble,
             beat_intensity=metrics.beat_intensity,
             lut=lut,
-            dt=dt,
+            dt=sim_dt,
             row_offset=row_offset,
             animate=not state.paused,
         )
@@ -371,7 +435,7 @@ def render_mode_frame(
             beat_intensity=metrics.beat_intensity if metrics is not None else 0.0,
             chroma=metrics.chroma if metrics is not None else None,
             lut=lut,
-            dt=dt,
+            dt=sim_dt,
             row_offset=row_offset,
             animate=not state.paused,
         )
@@ -397,7 +461,7 @@ def render_mode_frame(
             treble=metrics.treble if metrics is not None else 0.0,
             beat_intensity=metrics.beat_intensity if metrics is not None else 0.0,
             lut=lut,
-            dt=dt,
+            dt=sim_dt,
             row_offset=row_offset,
             animate=not state.paused,
         )
@@ -420,12 +484,16 @@ def render_mode_frame(
             beat_triggered=metrics.beat_triggered if metrics is not None else False,
             beat_intensity=metrics.beat_intensity if metrics is not None else 0.0,
             lut=lut,
-            dt=dt,
+            dt=sim_dt,
             row_offset=row_offset,
             animate=not state.paused,
         )
     elif mode is VisualMode.RADIAL:
-        raw_bins = fft_proc.process(sample_window, gain=state.gain)
+        use_agc = state.auto_scale and fft_scaler is not None
+        raw_bins = fft_proc.process(sample_window, gain=1.0 if use_agc else state.gain)
+        if use_agc:
+            assert fft_scaler is not None
+            fft_scaler.scale_into(raw_bins, raw_bins, dt=dt, gain=state.gain)
         smooth_bins, _ = mono_smoother.update(raw_bins, dt=dt, smoothing=state.smoothing)
         metrics = (
             metrics_proc.process(
@@ -447,7 +515,101 @@ def render_mode_frame(
             beat_triggered=metrics.beat_triggered if metrics is not None else False,
             beat_intensity=metrics.beat_intensity if metrics is not None else 0.0,
             lut=lut,
-            dt=dt,
+            dt=sim_dt,
+            row_offset=row_offset,
+            animate=not state.paused,
+        )
+    elif mode is VisualMode.KALEIDOSCOPE:
+        metrics = (
+            metrics_proc.process(
+                sample_window,
+                gain=state.gain,
+                smoothing=state.smoothing,
+                dt=dt,
+            )
+            if metrics_proc is not None
+            else None
+        )
+        views.kaleidoscope.render(
+            grid,
+            bass=metrics.bass if metrics is not None else 0.0,
+            mid=metrics.mid if metrics is not None else 0.0,
+            treble=metrics.treble if metrics is not None else 0.0,
+            beat_triggered=metrics.beat_triggered if metrics is not None else False,
+            beat_intensity=metrics.beat_intensity if metrics is not None else 0.0,
+            lut=lut,
+            dt=sim_dt,
+            row_offset=row_offset,
+            animate=not state.paused,
+        )
+    elif mode is VisualMode.MOIRE:
+        metrics = (
+            metrics_proc.process(
+                sample_window,
+                gain=state.gain,
+                smoothing=state.smoothing,
+                dt=dt,
+            )
+            if metrics_proc is not None
+            else None
+        )
+        views.moire.render(
+            grid,
+            bass=metrics.bass if metrics is not None else 0.0,
+            mid=metrics.mid if metrics is not None else 0.0,
+            treble=metrics.treble if metrics is not None else 0.0,
+            beat_triggered=metrics.beat_triggered if metrics is not None else False,
+            beat_intensity=metrics.beat_intensity if metrics is not None else 0.0,
+            lut=lut,
+            dt=sim_dt,
+            row_offset=row_offset,
+            animate=not state.paused,
+        )
+    elif mode is VisualMode.MESH_GRID:
+        metrics = (
+            metrics_proc.process(
+                sample_window,
+                gain=state.gain,
+                smoothing=state.smoothing,
+                dt=dt,
+            )
+            if metrics_proc is not None
+            else None
+        )
+        views.mesh_grid.render(
+            grid,
+            bass=metrics.bass if metrics is not None else 0.0,
+            mid=metrics.mid if metrics is not None else 0.0,
+            treble=metrics.treble if metrics is not None else 0.0,
+            beat_triggered=metrics.beat_triggered if metrics is not None else False,
+            beat_intensity=metrics.beat_intensity if metrics is not None else 0.0,
+            lut=lut,
+            dt=sim_dt,
+            row_offset=row_offset,
+            animate=not state.paused,
+        )
+    elif mode is VisualMode.GRAVITY_SWARM:
+        raw_bins = fft_proc.process(sample_window, gain=state.gain)
+        smooth_bins, _ = mono_smoother.update(raw_bins, dt=dt, smoothing=state.smoothing)
+        metrics = (
+            metrics_proc.process(
+                sample_window,
+                gain=state.gain,
+                smoothing=state.smoothing,
+                dt=dt,
+                mags=fft_proc.last_mags,
+            )
+            if metrics_proc is not None
+            else None
+        )
+        views.gravity_swarm.render(
+            grid,
+            smooth_bins,
+            bass=metrics.bass if metrics is not None else 0.0,
+            beat_triggered=metrics.beat_triggered if metrics is not None else False,
+            beat_intensity=metrics.beat_intensity if metrics is not None else 0.0,
+            lut=lut,
+            dt=sim_dt,
             row_offset=row_offset,
             animate=not state.paused,
         )
@@ -465,6 +627,7 @@ def run(config: VisualizerConfig, source: AudioSource, *, initial_fx: str = "off
         theme_index=theme_idx,
         gain=config.initial_gain,
         smoothing=config.initial_smoothing,
+        speed=config.initial_speed,
         target_fps=config.target_fps,
         fx_mode=initial_fx,
     )
@@ -486,6 +649,8 @@ def run(config: VisualizerConfig, source: AudioSource, *, initial_fx: str = "off
     stereo_smoother = SpectrumSmoother(num_bins=80, channels=2, peak_decay=config.dsp.peak_decay)
     wave_proc = WaveformProcessor(width=160)
     vector_proc = VectorscopeProcessor(max_points=1024)
+    fft_scaler = AutoScaler(min_floor=0.10, percentile=95.0, bipolar=False)
+    wave_scaler = AutoScaler(min_floor=0.10, percentile=100.0, bipolar=True)
 
     renderer = FrameRenderer()
     input_handler = InputHandler()
@@ -550,7 +715,18 @@ def run(config: VisualizerConfig, source: AudioSource, *, initial_fx: str = "off
 
                 actions = input_handler.poll()
                 if actions:
-                    _apply_actions(actions, state, lut, plot_height, renderer, post_proc)
+                    _apply_actions(
+                        actions,
+                        state,
+                        lut,
+                        plot_height,
+                        renderer,
+                        post_proc,
+                        fft_scaler=fft_scaler,
+                        wave_scaler=wave_scaler,
+                    )
+                    if Action.TOGGLE_HUD in actions:
+                        has_drawn = False
                     target_dt = 1.0 / state.target_fps
                     if not state.running:
                         break
@@ -565,6 +741,9 @@ def run(config: VisualizerConfig, source: AudioSource, *, initial_fx: str = "off
                             silent_frames += 1
                         else:
                             silent_frames = 0
+
+                    if not state.paused:
+                        lut.update(dt * state.speed)
 
                     render_mode_frame(
                         state.mode,
@@ -581,6 +760,8 @@ def run(config: VisualizerConfig, source: AudioSource, *, initial_fx: str = "off
                         state=state,
                         backend_name=source.name,
                         dt=dt,
+                        fft_scaler=fft_scaler,
+                        wave_scaler=wave_scaler,
                     )
                     fx = FXMode(state.fx_mode)
                     if fx is not FXMode.OFF and not state.paused:
@@ -603,7 +784,7 @@ def run(config: VisualizerConfig, source: AudioSource, *, initial_fx: str = "off
                             row_offset=1 if height >= 3 else 0,
                         )
                     has_drawn = True
-                else:
+                elif state.show_hud:
                     _, active_theme = get_theme(state.theme_index)
                     write_status_bar(
                         grid,
@@ -615,6 +796,8 @@ def run(config: VisualizerConfig, source: AudioSource, *, initial_fx: str = "off
                         fps=state.fps_actual,
                         paused=state.paused,
                         fx=state.fx_mode,
+                        speed=state.speed,
+                        auto_scale=state.auto_scale,
                     )
 
                 renderer.render(grid, lut)
@@ -679,6 +862,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         target_fps=args.fps,
         initial_mode=VisualMode(args.mode),
         initial_theme=args.theme,
+        initial_speed=args.speed,
     )
 
     try:

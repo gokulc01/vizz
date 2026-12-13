@@ -20,8 +20,12 @@ class Action(Enum):
     GAIN_DOWN = auto()
     SMOOTH_UP = auto()
     SMOOTH_DOWN = auto()
+    SPEED_UP = auto()
+    SPEED_DOWN = auto()
     CYCLE_FPS = auto()
     CYCLE_FX = auto()
+    TOGGLE_AGC = auto()
+    TOGGLE_HUD = auto()
     TOGGLE_PAUSE = auto()
     QUIT = auto()
 
@@ -38,10 +42,18 @@ KEY_MAP: dict[str, Action] = {
     "_": Action.GAIN_DOWN,
     "]": Action.SMOOTH_UP,
     "[": Action.SMOOTH_DOWN,
+    ".": Action.SPEED_UP,
+    ">": Action.SPEED_UP,
+    ",": Action.SPEED_DOWN,
+    "<": Action.SPEED_DOWN,
     "f": Action.CYCLE_FPS,
     "F": Action.CYCLE_FPS,
     "x": Action.CYCLE_FX,
     "X": Action.CYCLE_FX,
+    "g": Action.TOGGLE_AGC,
+    "G": Action.TOGGLE_AGC,
+    "v": Action.TOGGLE_HUD,
+    "V": Action.TOGGLE_HUD,
     " ": Action.TOGGLE_PAUSE,
     "q": Action.QUIT,
     "Q": Action.QUIT,

@@ -1,12 +1,12 @@
 # vizz
 
-A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux featuring 12 interactive visualization modes, 15 Truecolor themes, global Bass-Shake + Chromatic Aberration post-processing, and DEC 2026 synchronized differential ANSI rendering.
+A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux featuring 16 interactive visualization modes, 16 Truecolor themes (including animated `rgb_loop`), automatic gain control (AGC), global Bass-Shake + Chromatic Aberration post-processing, and DEC 2026 synchronized differential ANSI rendering.
 
 ---
 
 ## Features
 
-- **12 Interactive Visualization Modes:**
+- **16 Interactive Visualization Modes:**
   1. `spectrum` — Logarithmic FFT frequency bars with Unicode sub-character blocks (`▁`–`█`) and gravity peak-hold markers
   2. `vectorscope` — Stereo Lissajous (`L` vs `R`) on a 2×4 Braille canvas
   3. `waveform` — Rising-edge zero-crossing stabilized oscilloscope on a 2×4 Braille canvas
@@ -19,8 +19,13 @@ A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux fea
   10. `tunnel` — Infinite Wormhole Tunnel with curving vanishing point and FFT-sculpted concentric rings
   11. `orbital` — Orbital Harmonics: 12-body Velocity Verlet gravity well mapped to pitch classes `C`–`B`
   12. `radial` — Radial / Polar Spectrum with 72 mirrored spokes, rotation, and floating peak-hold tips
-- **15 Curated 24-bit Truecolor Themes:**
-  `cyberpunk`, `nord`, `ember`, `monochrome`, `synthwave`, `aurora`, `magma`, `tokyo_night`, `catppuccin`, `gruvbox`, `abyss`, `acid_cyber`, `vaporwave`, `phosphor_green`, `phosphor_amber`
+  13. `kaleidoscope` — Polar Kaleidoscope: mirror-symmetric stained-glass mandala on the 2× vertical half-block (`▀`) canvas
+  14. `moire` — Moiré Wave Interference: orbiting concentric wave emitters forming curving optical fringes
+  15. `mesh_grid` — 3D Circular Ripple-Physics Mesh Grid: tilted circular drumhead driven by center-outward radial wave PDE physics
+  16. `gravity_swarm` — Spectral Gravity Swarm: 2,048 Braille stardust particles orbiting 8 static FFT frequency wells, pulled by the dominant band
+- **16 Curated 24-bit Truecolor Themes:**
+  `cyberpunk`, `nord`, `ember`, `monochrome`, `synthwave`, `aurora`, `magma`, `tokyo_night`, `catppuccin`, `gruvbox`, `abyss`, `acid_cyber`, `vaporwave`, `phosphor_green`, `phosphor_amber`, `rgb_loop` (animated 360° HSV hue loop)
+- **Auto-Gain Control (`g`):** Asymmetric `AutoScaler` peak follower with soft `tanh` headroom saturation for signal-driven views (`spectrum`, `mirror_spectrum`, `radial`, `waveform`, `vectorscope`).
 - **Global Post-Processing (`x`):** Live-toggleable `off` → `shake` (trauma-squared bass recoil) → `chroma` (transient RGB chromatic aberration split).
 - **Zero-Flicker & `tmux`-Friendly:** Vectorized cell-level differential ANSI emitter with cursor-jump gap coalescing, quantized SGR state tracking, and DEC 2026 Synchronized Output (`\x1b[?2026h` ... `\x1b[?2026l`).
 - **Dynamic Audio Routing:** Automatically follows the active default output sink (speakers, headphones, Bluetooth, etc.) without hardcoding any device name.
@@ -138,6 +143,38 @@ A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux fea
         /  |  \
 ```
 
+13. **`kaleidoscope`** — Polar Kaleidoscope (stained-glass mandala):
+```text
+      ▄▀█▀▄▀█▀▄
+    ▄▀  \ | /  ▀▄
+   █ ─── (◈) ─── █
+    ▀▄  / | \  ▄▀
+      ▀▄█▄▀▄█▄▀
+```
+
+14. **`moire`** — Moiré Wave Interference:
+```text
+   .·'¯'·.   .·'¯'·.
+  ( ( o ) )=( ( o ) )
+   '·._.·'   '·._.·'
+```
+
+15. **`mesh_grid`** — 3D Circular Ripple-Physics Mesh Grid:
+```text
+        .-~~~-.
+     .-'  /^\  '-.
+    /  .-(   )-.  \
+    \  '-(___)-'  /
+     '-._______.-'
+```
+
+16. **`gravity_swarm`** — Spectral Gravity Swarm:
+```text
+   ·  .   *   ·  .   ·  *
+  ·  (O) · ·  · (o) · ·  (o)
+    ·  *  ·  .   ·   .  *
+```
+
 ---
 
 ## Supported vs. Not Supported
@@ -195,8 +232,8 @@ vizz                     # Live PipeWire / PulseAudio system audio
 vizz --demo              # Synthetic audio demo (no music needed)
 vizz --mode radial --theme synthwave --fx chroma
 vizz --backend pulseaudio
-vizz --list-modes        # List all 12 modes
-vizz --list-themes       # List all 15 themes
+vizz --list-modes        # List all 16 modes
+vizz --list-themes       # List all 16 themes
 vizz --version           # Show version
 vizz --help              # Full options & keybindings
 ```
@@ -207,6 +244,7 @@ vizz --help              # Full options & keybindings
 | `--theme THEME` | Initial Truecolor theme (default: `cyberpunk`) |
 | `--fx {off,shake,chroma}` | Initial post-processing FX (default: `off`) |
 | `--fps {15,30,60,90}` | Target frame rate preset (default: `60`) |
+| `--speed FACTOR` | Animation speed multiplier in `[0.2, 3.0]` (default: `1.0`) |
 | `--backend {auto,pipewire,pulseaudio,mock}` | Audio capture backend (default: `auto`) |
 | `--device DEVICE` | Optional sink/monitor override (default: active output) |
 | `--sample-rate HZ` | Audio sample rate in Hz (default: `48000`) |
@@ -225,9 +263,12 @@ vizz --help              # Full options & keybindings
 | `Shift+Tab` | Cycle visualization mode backward |
 | `t` / `T` | Cycle color theme forward / backward |
 | `x` | Cycle post-processing FX (`off` → `shake` → `chroma`) |
+| `g` | Toggle Auto-Gain Control (AGC) on / off |
 | `f` | Cycle target FPS (`15` → `30` → `60` → `90`) |
 | `+` / `-` | Increase / decrease input gain |
 | `]` / `[` | Increase / decrease smoothing factor |
+| `.` / `,` | Increase / decrease animation speed (`0.2x` – `3.0x`) |
+| `v` | Toggle top status bar (HUD) on / off |
 | `Space` | Pause / freeze current frame |
 | `q` / `Ctrl+C` | Quit and restore terminal state |
 
@@ -237,8 +278,8 @@ vizz --help              # Full options & keybindings
 
 `vizz` uses a strict three-layer architecture:
 - `src/vizz/audio/` — Stereo PCM capture thread writing to a lock-free SPSC NumPy ring buffer (`buffer.py`).
-- `src/vizz/dsp/` — Pure NumPy FFT, log-binning, smoothing, zero-crossing trigger, and `AudioMetrics` (3-band energy, spectral flux beat detection, 12-tone chromagram).
-- `src/vizz/ui/` — Braille (`2×4`) & half-block (`▀`) canvases, 15 Truecolor themes, post-processing, and differential DEC 2026 ANSI rendering.
+- `src/vizz/dsp/` — Pure NumPy FFT, log-binning, smoothing, `AutoScaler` AGC, zero-crossing trigger, and `AudioMetrics` (3-band energy, spectral flux beat detection, 12-tone chromagram).
+- `src/vizz/ui/` — Braille (`2×4`) & half-block (`▀`) canvases, 16 Truecolor themes (including animated `rgb_loop`), post-processing, and differential DEC 2026 ANSI rendering.
 
 Run the automated test suite:
 

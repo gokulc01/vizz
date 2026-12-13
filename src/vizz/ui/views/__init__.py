@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from vizz.config import VisualMode
 from vizz.ui.views.doom_fire import DoomFireView
+from vizz.ui.views.gravity_swarm import GravitySwarmView
 from vizz.ui.views.helix import DoubleHelixView
+from vizz.ui.views.kaleidoscope import KaleidoscopeView
 from vizz.ui.views.lorenz import LorenzView
+from vizz.ui.views.mesh_grid import MeshGridView
 from vizz.ui.views.mirror_spectrum import MirrorSpectrumView
+from vizz.ui.views.moire import MoireView
 from vizz.ui.views.orbital import OrbitalHarmonicsView
 from vizz.ui.views.radial import RadialSpectrumView
 from vizz.ui.views.spectrum import SpectrumView
@@ -33,6 +37,10 @@ class ViewRegistry:
         self.tunnel = WormholeTunnelView(width=width, height=height)
         self.orbital = OrbitalHarmonicsView(width=width, height=height)
         self.radial = RadialSpectrumView(width=width, height=height)
+        self.kaleidoscope = KaleidoscopeView(width=width, height=height)
+        self.moire = MoireView(width=width, height=height)
+        self.mesh_grid = MeshGridView(width=width, height=height)
+        self.gravity_swarm = GravitySwarmView(width=width, height=height)
         self._map: dict[VisualMode, object] = {
             VisualMode.SPECTRUM: self.spectrum,
             VisualMode.VECTORSCOPE: self.vectorscope,
@@ -46,6 +54,10 @@ class ViewRegistry:
             VisualMode.TUNNEL: self.tunnel,
             VisualMode.ORBITAL: self.orbital,
             VisualMode.RADIAL: self.radial,
+            VisualMode.KALEIDOSCOPE: self.kaleidoscope,
+            VisualMode.MOIRE: self.moire,
+            VisualMode.MESH_GRID: self.mesh_grid,
+            VisualMode.GRAVITY_SWARM: self.gravity_swarm,
         }
 
     def get(self, mode: VisualMode) -> object:
@@ -56,8 +68,12 @@ class ViewRegistry:
 __all__ = [
     "DoomFireView",
     "DoubleHelixView",
+    "GravitySwarmView",
+    "KaleidoscopeView",
     "LorenzView",
+    "MeshGridView",
     "MirrorSpectrumView",
+    "MoireView",
     "OrbitalHarmonicsView",
     "RadialSpectrumView",
     "SpectrumView",

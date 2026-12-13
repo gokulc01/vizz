@@ -79,6 +79,8 @@ class FrameRenderer:
         self._prev_fg: NDArray[np.int16] | None = None
         self._prev_bg: NDArray[np.int16] | None = None
         self._dirty_mask: NDArray[np.bool_] | None = None
+        self._tmp_mask: NDArray[np.bool_] | None = None
+        self._prev_palette_version: int = -1
 
     def invalidate(self) -> None:
         """Force a full-frame repaint on the next render (e.g. resize or mode switch)."""
@@ -101,12 +103,25 @@ class FrameRenderer:
             self._prev_fg = grid.fg.copy()
             self._prev_bg = grid.bg.copy()
             self._dirty_mask = np.ones((h, w), dtype=np.bool_)
+            self._tmp_mask = np.zeros((h, w), dtype=np.bool_)
             dirty_rows = np.arange(h, dtype=np.intp)
         else:
             assert self._dirty_mask is not None
+            assert self._tmp_mask is not None
             np.not_equal(grid.chars, self._prev_chars, out=self._dirty_mask)
-            self._dirty_mask |= grid.fg != self._prev_fg
-            self._dirty_mask |= grid.bg != self._prev_bg
+            np.not_equal(grid.fg, self._prev_fg, out=self._tmp_mask)
+            self._dirty_mask |= self._tmp_mask
+            np.not_equal(grid.bg, self._prev_bg, out=self._tmp_mask)
+            self._dirty_mask |= self._tmp_mask
+            if lut.palette_version != self._prev_palette_version:
+                np.greater_equal(grid.fg, 0, out=self._tmp_mask)
+                self._dirty_mask |= self._tmp_mask
+                np.greater_equal(grid.bg, 0, out=self._tmp_mask)
+                self._dirty_mask |= self._tmp_mask
+                np.greater_equal(self._prev_fg, 0, out=self._tmp_mask)
+                self._dirty_mask |= self._tmp_mask
+                np.greater_equal(self._prev_bg, 0, out=self._tmp_mask)
+                self._dirty_mask |= self._tmp_mask
             dirty_rows = np.flatnonzero(np.any(self._dirty_mask, axis=1))
             if dirty_rows.size == 0:
                 return b""
@@ -116,6 +131,8 @@ class FrameRenderer:
         bg_default_seq = "\x1b[49m"
         cur_fg_seq = fg_default_seq
         cur_bg_seq = bg_default_seq
+        cur_fg_idx = -1
+        cur_bg_idx = -1
         cursor_r = -1
         cursor_c = -1
 
@@ -147,22 +164,28 @@ class FrameRenderer:
                     # Emit intervening unchanged cells when cheaper than a cursor-jump escape
                     for k in range(cursor_c, c):
                         fg_k = row_fg[k]
-                        if 0 <= fg_k < palette_fg_len:
-                            fg_seq = palette_fg[fg_k]
-                        elif fg_k >= RGB_INDEX_BASE:
-                            q_idx = fg_k - RGB_INDEX_BASE
-                            fg_seq = rgb_fg_table[q_idx] if q_idx < rgb_len else fg_default_seq
-                        else:
-                            fg_seq = fg_default_seq
-                        if fg_seq != cur_fg_seq:
-                            out.append(fg_seq)
-                            cur_fg_seq = fg_seq
+                        if fg_k != cur_fg_idx:
+                            cur_fg_idx = fg_k
+                            if 0 <= fg_k < palette_fg_len:
+                                fg_seq = palette_fg[fg_k]
+                            elif fg_k >= RGB_INDEX_BASE:
+                                q_idx = fg_k - RGB_INDEX_BASE
+                                fg_seq = rgb_fg_table[q_idx] if q_idx < rgb_len else fg_default_seq
+                            else:
+                                fg_seq = fg_default_seq
+                            if fg_seq != cur_fg_seq:
+                                out.append(fg_seq)
+                                cur_fg_seq = fg_seq
 
                         bg_k = row_bg[k]
-                        bg_seq = palette_bg[bg_k] if 0 <= bg_k < palette_bg_len else bg_default_seq
-                        if bg_seq != cur_bg_seq:
-                            out.append(bg_seq)
-                            cur_bg_seq = bg_seq
+                        if bg_k != cur_bg_idx:
+                            cur_bg_idx = bg_k
+                            bg_seq = (
+                                palette_bg[bg_k] if 0 <= bg_k < palette_bg_len else bg_default_seq
+                            )
+                            if bg_seq != cur_bg_seq:
+                                out.append(bg_seq)
+                                cur_bg_seq = bg_seq
 
                         out.append(row_chars[k])
                     cursor_c = c
@@ -172,22 +195,26 @@ class FrameRenderer:
                     cursor_c = c
 
                 fg_idx = row_fg[c]
-                if 0 <= fg_idx < palette_fg_len:
-                    fg_seq = palette_fg[fg_idx]
-                elif fg_idx >= RGB_INDEX_BASE:
-                    q_idx = fg_idx - RGB_INDEX_BASE
-                    fg_seq = rgb_fg_table[q_idx] if q_idx < rgb_len else fg_default_seq
-                else:
-                    fg_seq = fg_default_seq
-                if fg_seq != cur_fg_seq:
-                    out.append(fg_seq)
-                    cur_fg_seq = fg_seq
+                if fg_idx != cur_fg_idx:
+                    cur_fg_idx = fg_idx
+                    if 0 <= fg_idx < palette_fg_len:
+                        fg_seq = palette_fg[fg_idx]
+                    elif fg_idx >= RGB_INDEX_BASE:
+                        q_idx = fg_idx - RGB_INDEX_BASE
+                        fg_seq = rgb_fg_table[q_idx] if q_idx < rgb_len else fg_default_seq
+                    else:
+                        fg_seq = fg_default_seq
+                    if fg_seq != cur_fg_seq:
+                        out.append(fg_seq)
+                        cur_fg_seq = fg_seq
 
                 bg_idx = row_bg[c]
-                bg_seq = palette_bg[bg_idx] if 0 <= bg_idx < palette_bg_len else bg_default_seq
-                if bg_seq != cur_bg_seq:
-                    out.append(bg_seq)
-                    cur_bg_seq = bg_seq
+                if bg_idx != cur_bg_idx:
+                    cur_bg_idx = bg_idx
+                    bg_seq = palette_bg[bg_idx] if 0 <= bg_idx < palette_bg_len else bg_default_seq
+                    if bg_seq != cur_bg_seq:
+                        out.append(bg_seq)
+                        cur_bg_seq = bg_seq
 
                 out.append(row_chars[c])
                 cursor_c += 1
@@ -204,5 +231,6 @@ class FrameRenderer:
             np.copyto(self._prev_chars, grid.chars)  # type: ignore[arg-type]
             np.copyto(self._prev_fg, grid.fg)  # type: ignore[arg-type]
             np.copyto(self._prev_bg, grid.bg)  # type: ignore[arg-type]
+        self._prev_palette_version = lut.palette_version
 
         return payload

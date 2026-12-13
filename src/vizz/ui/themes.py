@@ -117,10 +117,56 @@ THEMES: tuple[Theme, ...] = (
         peak_rgb=(255, 248, 220),
         header_rgb=(255, 205, 115),
     ),
+    Theme(
+        name="rgb_loop",
+        stops=((0, 0, 0), (255, 40, 120), (40, 240, 200)),
+        peak_rgb=(255, 255, 255),
+        header_rgb=(210, 235, 255),
+    ),
 )
 
 _THEME_256_CACHE: dict[str, NDArray[np.uint8]] = {}
 _THEME_PALETTE_CACHE: dict[str, tuple[list[str], list[str], NDArray[np.uint8], str, str]] = {}
+
+
+def _build_hsv_ring_256() -> NDArray[np.float32]:
+    """Precompute a 256-entry seamless 360-degree HSV hue ring (S=0.95, V=255)."""
+    ring = np.zeros((256, 3), dtype=np.float32)
+    h = np.arange(256, dtype=np.float32) * np.float32(6.0 / 256.0)
+    sector = np.floor(h).astype(np.int32) % 6
+    f = h - np.floor(h)
+    s = np.float32(0.95)
+    v = np.float32(255.0)
+    p = v * (np.float32(1.0) - s)
+    q = v * (np.float32(1.0) - s * f)
+    t = v * (np.float32(1.0) - s * (np.float32(1.0) - f))
+
+    m0 = sector == 0
+    m1 = sector == 1
+    m2 = sector == 2
+    m3 = sector == 3
+    m4 = sector == 4
+    m5 = sector == 5
+    ring[m0, 0], ring[m0, 1], ring[m0, 2] = v, t[m0], p
+    ring[m1, 0], ring[m1, 1], ring[m1, 2] = q[m1], v, p
+    ring[m2, 0], ring[m2, 1], ring[m2, 2] = p, v, t[m2]
+    ring[m3, 0], ring[m3, 1], ring[m3, 2] = p, q[m3], v
+    ring[m4, 0], ring[m4, 1], ring[m4, 2] = t[m4], p, v
+    ring[m5, 0], ring[m5, 1], ring[m5, 2] = v, p, q[m5]
+    return ring
+
+
+_HSV_RING_256: NDArray[np.float32] = _build_hsv_ring_256()
+_VAL_RAMP_256: NDArray[np.float32] = (
+    np.arange(256, dtype=np.float32) / np.float32(255.0)
+) ** np.float32(0.75)
+_VAL_RAMP_256[0] = np.float32(0.0)
+_VAL_RAMP_256 = _VAL_RAMP_256[:, None]
+_HUE_OFFSETS_256: NDArray[np.int32] = np.rint(np.linspace(0.0, 107.0, 256)).astype(np.int32)
+_PALETTE_SAMPLE_IDX: NDArray[np.int32] = np.array(
+    [min(255, int(round(i * 255.0 / max(1, PALETTE_SIZE - 1)))) for i in range(PALETTE_SIZE)],
+    dtype=np.int32,
+)
 
 
 def get_theme(name_or_index: str | int) -> tuple[int, Theme]:
@@ -212,6 +258,18 @@ class ThemeLUT:
     def __init__(self, theme: Theme, height: int) -> None:
         self._theme = theme
         self._height = 0
+        self.palette_version: int = 0
+        self._is_dynamic: bool = False
+        self._rgb_phase: float = 0.0
+        self._rgb_speed: float = 0.11
+
+        self._dyn_lut_256: NDArray[np.uint8] = np.zeros((256, 3), dtype=np.uint8)
+        self._dyn_palette_fg: list[str] = [""] * (PALETTE_SIZE + 2)
+        self._dyn_palette_bg: list[str] = [""] * PALETTE_SIZE
+        self._dyn_palette_rgb: NDArray[np.uint8] = np.zeros((PALETTE_SIZE + 3, 3), dtype=np.uint8)
+        self._dyn_hue_idx: NDArray[np.int32] = np.zeros(256, dtype=np.int32)
+        self._dyn_work_f32: NDArray[np.float32] = np.zeros((256, 3), dtype=np.float32)
+
         self.lut_256: NDArray[np.uint8] = build_theme_lut_256(theme)
         self.palette_fg: list[str] = []
         self.palette_bg: list[str] = []
@@ -268,6 +326,66 @@ class ThemeLUT:
             return "\x1b[49m"
         return self.palette_bg[idx]
 
+    def _sync_rgb_loop(self) -> None:
+        """Update dynamic rgb_loop LUT and ANSI palettes in-place with zero allocations."""
+        shift = int(self._rgb_phase * 256.0) & 255
+        np.add(_HUE_OFFSETS_256, shift, out=self._dyn_hue_idx)
+        np.bitwise_and(self._dyn_hue_idx, 255, out=self._dyn_hue_idx)
+        np.take(_HSV_RING_256, self._dyn_hue_idx, axis=0, out=self._dyn_work_f32)
+        np.multiply(self._dyn_work_f32, _VAL_RAMP_256, out=self._dyn_work_f32)
+        np.rint(self._dyn_work_f32, out=self._dyn_work_f32)
+        np.clip(self._dyn_work_f32, 0.0, 255.0, out=self._dyn_work_f32)
+        np.copyto(self._dyn_lut_256, self._dyn_work_f32, casting="unsafe")
+        self._dyn_lut_256[0] = 0
+
+        np.take(
+            self._dyn_lut_256,
+            _PALETTE_SAMPLE_IDX,
+            axis=0,
+            out=self._dyn_palette_rgb[:PALETTE_SIZE],
+        )
+        rgb_arr = self._dyn_palette_rgb
+        fg_list = self._dyn_palette_fg
+        bg_list = self._dyn_palette_bg
+        for i in range(PALETTE_SIZE):
+            r = int(rgb_arr[i, 0])
+            g = int(rgb_arr[i, 1])
+            b = int(rgb_arr[i, 2])
+            fg_list[i] = f"\x1b[38;2;{r};{g};{b}m"
+            bg_list[i] = f"\x1b[48;2;{r};{g};{b}m"
+
+        peak_idx = (shift + 170) & 255
+        pr = min(255, int(_HSV_RING_256[peak_idx, 0] * 0.45 + 140))
+        pg = min(255, int(_HSV_RING_256[peak_idx, 1] * 0.45 + 140))
+        pb = min(255, int(_HSV_RING_256[peak_idx, 2] * 0.45 + 140))
+        rgb_arr[FG_PEAK, 0] = pr
+        rgb_arr[FG_PEAK, 1] = pg
+        rgb_arr[FG_PEAK, 2] = pb
+        self.peak_ansi = f"\x1b[38;2;{pr};{pg};{pb}m"
+        fg_list[FG_PEAK] = self.peak_ansi
+
+        head_idx = (shift + 64) & 255
+        hr = int(_HSV_RING_256[head_idx, 0])
+        hg = int(_HSV_RING_256[head_idx, 1])
+        hb = int(_HSV_RING_256[head_idx, 2])
+        rgb_arr[FG_HEADER, 0] = hr
+        rgb_arr[FG_HEADER, 1] = hg
+        rgb_arr[FG_HEADER, 2] = hb
+        self.header_ansi = f"\x1b[38;2;{hr};{hg};{hb}m"
+        fg_list[FG_HEADER] = self.header_ansi
+
+        if self.row_indices:
+            self.row_ansi = [fg_list[idx] for idx in self.row_indices]
+
+    def update(self, dt: float) -> bool:
+        """Advance dynamic theme phase by ``dt`` seconds (no-op for static themes)."""
+        if not self._is_dynamic:
+            return False
+        self._rgb_phase = (self._rgb_phase + max(0.0, float(dt)) * self._rgb_speed) % 1.0
+        self._sync_rgb_loop()
+        self.palette_version += 1
+        return True
+
     def rebuild(self, theme: Theme, height: int) -> None:
         """Swap to cached palette for ``theme`` and recompute row indices for ``height``."""
         height = max(1, height)
@@ -275,15 +393,26 @@ class ThemeLUT:
             return
         self._theme = theme
         self._height = height
-        self.lut_256 = build_theme_lut_256(theme)
-        (
-            self.palette_fg,
-            self.palette_bg,
-            self.palette_rgb_vals,
-            self.peak_ansi,
-            self.header_ansi,
-        ) = _build_theme_palettes(theme)
+        self._is_dynamic = theme.name == "rgb_loop"
 
         denom_h = max(1, height - 1)
         self.row_indices = [self.quantize_level(row / denom_h) for row in range(height)]
-        self.row_ansi = [self.palette_fg[idx] for idx in self.row_indices]
+
+        if self._is_dynamic:
+            self.lut_256 = self._dyn_lut_256
+            self.palette_fg = self._dyn_palette_fg
+            self.palette_bg = self._dyn_palette_bg
+            self.palette_rgb_vals = self._dyn_palette_rgb
+            self._sync_rgb_loop()
+        else:
+            self.lut_256 = build_theme_lut_256(theme)
+            (
+                self.palette_fg,
+                self.palette_bg,
+                self.palette_rgb_vals,
+                self.peak_ansi,
+                self.header_ansi,
+            ) = _build_theme_palettes(theme)
+            self.row_ansi = [self.palette_fg[idx] for idx in self.row_indices]
+
+        self.palette_version += 1

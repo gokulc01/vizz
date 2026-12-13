@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import ClassVar
 
 
 class VisualMode(StrEnum):
@@ -21,6 +22,10 @@ class VisualMode(StrEnum):
     TUNNEL = "tunnel"
     ORBITAL = "orbital"
     RADIAL = "radial"
+    KALEIDOSCOPE = "kaleidoscope"
+    MOIRE = "moire"
+    MESH_GRID = "mesh_grid"
+    GRAVITY_SWARM = "gravity_swarm"
 
     def next(self) -> VisualMode:
         """Cycle forward to the next visualization mode (Tab / m)."""
@@ -71,6 +76,7 @@ class VisualizerConfig:
     initial_theme: str = "cyberpunk"
     initial_gain: float = 1.0
     initial_smoothing: float = 0.65
+    initial_speed: float = 1.0
 
 
 FPS_PRESETS: tuple[int, ...] = (15, 30, 60, 90)
@@ -84,8 +90,11 @@ class RuntimeState:
     theme_index: int = 0
     gain: float = 1.0
     smoothing: float = 0.65
+    speed: float = 1.0
     target_fps: int = 60
     fx_mode: str = "off"
+    auto_scale: bool = True
+    show_hud: bool = True
     paused: bool = False
     running: bool = True
     fps_actual: float = 0.0
@@ -94,6 +103,8 @@ class RuntimeState:
     MAX_GAIN: float = 8.0
     MIN_SMOOTHING: float = 0.05
     MAX_SMOOTHING: float = 0.95
+    MIN_SPEED: ClassVar[float] = 0.2
+    MAX_SPEED: ClassVar[float] = 3.0
 
     def cycle_fps(self) -> int:
         """Cycle target FPS through 15 -> 30 -> 60 -> 90."""
@@ -113,4 +124,11 @@ class RuntimeState:
         self.smoothing = min(
             self.MAX_SMOOTHING,
             max(self.MIN_SMOOTHING, round(self.smoothing + delta, 2)),
+        )
+
+    def adjust_speed(self, delta: float) -> None:
+        """Clamp and update visual animation speed multiplier."""
+        self.speed = min(
+            self.MAX_SPEED,
+            max(self.MIN_SPEED, round(self.speed + delta, 2)),
         )
