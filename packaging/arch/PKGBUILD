@@ -1,0 +1,29 @@
+# Maintainer: gokul
+pkgname=vizz
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Lightweight 60+ FPS 24-bit Truecolor terminal music visualizer for Linux'
+arch=('any')
+url='https://github.com/gokul/vizz'
+license=('MIT')
+depends=('python' 'python-numpy')
+optdepends=(
+  'pipewire-audio: native PipeWire loopback via pw-record'
+  'pulse-native-provider: PulseAudio loopback via parec'
+)
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+source=()
+sha256sums=()
+
+_repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+build() {
+  cd "$_repo_root"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$_repo_root"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 docs/vizz.1 "$pkgdir/usr/share/man/man1/vizz.1"
+}

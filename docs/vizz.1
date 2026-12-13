@@ -1,0 +1,92 @@
+.TH VIZZ 1 "December 2026" "vizz 0.1.0" "User Commands"
+.SH NAME
+vizz \- 60+ FPS 24-bit Truecolor terminal music visualizer for Linux
+.SH SYNOPSIS
+.B vizz
+[\fIOPTIONS\fR]
+.SH DESCRIPTION
+.B vizz
+captures real-time stereo PCM audio from PipeWire or PulseAudio sink monitors
+and renders 12 interactive 24-bit Truecolor visualizations (spectrum, stereo
+vectorscope, oscilloscope, stereo mirror, DOOM fire, 3D wireframe, synthwave
+terrain, Lorenz attractor, 3D double helix, wormhole tunnel, orbital harmonics,
+and radial spectrum) with zero-flicker DEC 2026 synchronized differential output.
+.SH OPTIONS
+.SS Visualization
+.TP
+.BI \-\-mode " MODE"
+Initial visualization mode (default: \fBspectrum\fR). See \fB\-\-list\-modes\fR.
+.TP
+.BI \-\-theme " THEME"
+Initial Truecolor theme (default: \fBcyberpunk\fR). See \fB\-\-list\-themes\fR.
+.TP
+.BI \-\-fx " {off,shake,chroma}"
+Initial post-processing effect (default: \fBoff\fR).
+.SS Performance & Terminal
+.TP
+.BI \-\-fps " {15,30,60,90}"
+Target frame rate preset (default: \fB60\fR).
+.SS Audio
+.TP
+.BI \-\-backend " {auto,pipewire,pulseaudio,mock}"
+Audio capture backend (default: \fBauto\fR).
+.TP
+.BI \-\-device " DEVICE"
+Optional sink/monitor device override (default: follow active output).
+.TP
+.BI \-\-sample\-rate " HZ"
+Audio sample rate in Hz (default: \fB48000\fR).
+.TP
+.B \-\-demo
+Run with built-in synthetic audio generator (no audio hardware needed).
+.SS Information
+.TP
+.B \-\-version
+Show version and exit.
+.TP
+.B \-\-list\-modes
+List all available visualization modes and exit.
+.TP
+.B \-\-list\-themes
+List all available Truecolor themes and exit.
+.TP
+.BR \-h ", " \-\-help
+Show help message and exit.
+.SH LIVE KEYBINDINGS
+.TP
+.BR Tab " / " m
+Cycle visualization mode forward.
+.TP
+.B Shift+Tab
+Cycle visualization mode backward.
+.TP
+.BR t " / " T
+Cycle Truecolor theme forward / backward.
+.TP
+.B x
+Cycle post-processing FX (\fBoff\fR -> \fBshake\fR -> \fBchroma\fR).
+.TP
+.B f
+Cycle target FPS (\fB15\fR -> \fB30\fR -> \fB60\fR -> \fB90\fR).
+.TP
+.BR + " / " \-
+Increase / decrease input gain.
+.TP
+.BR ] " / " [
+Increase / decrease smoothing factor.
+.TP
+.B Space
+Pause / freeze current frame.
+.TP
+.BR q " / " Ctrl+C
+Quit and restore terminal state.
+.SH PIPEWIRE & AUDIO NOTES
+By default, \fBvizz\fR probes \fBpw-record\fR (PipeWire) with
+\fBstream.capture.sink=true\fR and falls back to \fBparec\fR (PulseAudio /
+\fBpipewire-pulse\fR) using \fB@DEFAULT_MONITOR@\fR. No output device is
+hardcoded, so switching between speakers, headphones, or Bluetooth sinks updates
+automatically.
+.SH SEE ALSO
+.BR pw-record (1),
+.BR parec (1),
+.BR wpctl (1)

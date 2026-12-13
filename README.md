@@ -1,0 +1,247 @@
+# vizz
+
+A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux featuring 12 interactive visualization modes, 15 Truecolor themes, global Bass-Shake + Chromatic Aberration post-processing, and DEC 2026 synchronized differential ANSI rendering.
+
+---
+
+## Features
+
+- **12 Interactive Visualization Modes:**
+  1. `spectrum` — Logarithmic FFT frequency bars with Unicode sub-character blocks (`▁`–`█`) and gravity peak-hold markers
+  2. `vectorscope` — Stereo Lissajous (`L` vs `R`) on a 2×4 Braille canvas
+  3. `waveform` — Rising-edge zero-crossing stabilized oscilloscope on a 2×4 Braille canvas
+  4. `mirror_spectrum` — Center-split stereo mirror spectrum (Left up, Right down) with peak-hold
+  5. `doom_fire` — FFT + beat-seeded cellular automaton flame on a 2× vertical half-block (`▀`) canvas
+  6. `wireframe` — 3D audio-reactive low-poly torus with normal displacement driven by bass, mid, treble, and beats
+  7. `terrain` — Synthwave Terrain Flyover: 3D receding FFT-sculpted canyon wireframe with retro horizon sun
+  8. `lorenz` — 3D Strange Attractor (Lorenz) with RK4 integration, audio-modulated `rho`, and depth/age-faded trail
+  9. `helix` — 3D Double Helix (Stereo DNA) with Left/Right radial displacement and painter's-order depth sorting
+  10. `tunnel` — Infinite Wormhole Tunnel with curving vanishing point and FFT-sculpted concentric rings
+  11. `orbital` — Orbital Harmonics: 12-body Velocity Verlet gravity well mapped to pitch classes `C`–`B`
+  12. `radial` — Radial / Polar Spectrum with 72 mirrored spokes, rotation, and floating peak-hold tips
+- **15 Curated 24-bit Truecolor Themes:**
+  `cyberpunk`, `nord`, `ember`, `monochrome`, `synthwave`, `aurora`, `magma`, `tokyo_night`, `catppuccin`, `gruvbox`, `abyss`, `acid_cyber`, `vaporwave`, `phosphor_green`, `phosphor_amber`
+- **Global Post-Processing (`x`):** Live-toggleable `off` → `shake` (trauma-squared bass recoil) → `chroma` (transient RGB chromatic aberration split).
+- **Zero-Flicker & `tmux`-Friendly:** Vectorized cell-level differential ANSI emitter with cursor-jump gap coalescing, quantized SGR state tracking, and DEC 2026 Synchronized Output (`\x1b[?2026h` ... `\x1b[?2026l`).
+- **Dynamic Audio Routing:** Automatically follows the active default output sink (speakers, headphones, Bluetooth, etc.) without hardcoding any device name.
+- **Minimal Dependencies:** Python 3.11+ stdlib + `numpy` only.
+
+---
+
+## Visualization Modes
+
+1. **`spectrum`** — Logarithmic FFT frequency bars + gravity peak-hold:
+```text
+        ─           ─
+    ─   █   ─       █   ─
+    █ ▆ █   █ ▄   ▄ █   █ ▂
+  ▃ █ █ █ ▅ █ █ ▂ █ █ ▆ █ █ ▁
+```
+
+2. **`vectorscope`** — Stereo Lissajous (`L` vs `R`):
+```text
+      .·'¯'·.
+    ,'  .·.  ',
+   (  (  *  )  )
+    ',  '·'  ,'
+      '·._.·'
+```
+
+3. **`waveform`** — Zero-crossing stabilized oscilloscope:
+```text
+    .--.        .--.        .--.
+   /    \      /    \      /    \
+--'------'--.-'------'--.-'------'--
+            '--'        '--'
+```
+
+4. **`mirror_spectrum`** — Center-split stereo mirror (Left up / Right down):
+```text
+    ─   █   ─   █
+  ▂ █ ▅ █ ▃ █ ▆ █ ▁
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ▀ █ ▀ █ ▀ █ ▀ █
+    ─   █   ─   ─
+```
+
+5. **`doom_fire`** — FFT + beat-seeded cellular automaton flame:
+```text
+      ▀   ▄   ▀
+    ▄▀█▀▄▀█▀▄▀█▀▄
+   ▀█████████████▀
+  █████████████████
+```
+
+6. **`wireframe`** — 3D audio-reactive low-poly torus:
+```text
+      .---.___.---.
+    .'  .-'   '-.  '.
+   /   /  .---.  \   \
+   \   \  '---'  /   /
+    '.  '-.   .-'  .'
+      '---'¯¯¯'---'
+```
+
+7. **`terrain`** — Synthwave Terrain Flyover + retro horizon sun:
+```text
+         .-----.
+        /=======\
+  /\   /         \   /\
+ /  \ /   |   |   \ /  \
+/____/____|___|____\____\
+```
+
+8. **`lorenz`** — 3D Strange Attractor (Lorenz butterfly):
+```text
+    .---.       .---.
+   /  .  \     /  .  \
+  |  ( )  >---<  ( )  |
+   \  '  /     \  '  /
+    '---'       '---'
+```
+
+9. **`helix`** — 3D Double Helix (Stereo DNA):
+```text
+    \   /   \   /   \
+     \ /     \ /     \
+      X=======X=======X
+     / \     / \     /
+    /   \   /   \   /
+```
+
+10. **`tunnel`** — Infinite Wormhole Tunnel:
+```text
+  .-------------------.
+  |  .-------------.  |
+  |  |  .-------.  |  |
+  |  |  |  (o)  |  |  |
+  |  |  '-------'  |  |
+  |  '-------------'  |
+  '-------------------'
+```
+
+11. **`orbital`** — Orbital Harmonics (12-Note Gravity Well):
+```text
+      .   *-------.
+    /   .---.       \
+   |  (   *   )   o  |
+    \   '---'       /
+      '-------o---'
+```
+
+12. **`radial`** — Radial / Polar Spectrum:
+```text
+        \  |  /
+       --.(o).--
+      =--(   )--=
+       --'(|)'--
+        /  |  \
+```
+
+---
+
+## Supported vs. Not Supported
+
+### Supported
+- **OS:** Linux (tested on Arch Linux with PipeWire `1.6.x` and `pipewire-pulse`).
+- **Audio Backends:**
+  - **PipeWire** via `pw-record` (`stream.capture.sink=true`, stereo `float32le` @ `48000 Hz` default).
+  - **PulseAudio / `pipewire-pulse`** via `parec` (`@DEFAULT_MONITOR@`).
+  - **Built-in Demo (`--demo` / `--backend mock`):** Deterministic synthetic stereo signal generator (no audio hardware required).
+- **Terminals:** 24-bit Truecolor (`COLORTERM=truecolor`) terminal emulators (e.g., Kitty, Alacritty, WezTerm, Ghostty, Foot, Konsole, GNOME Terminal) and multiplexers (`tmux`).
+- **Selectable Frame Rates:** `15`, `30`, `60`, or `90` FPS.
+
+### Not Supported
+- **Operating Systems:** Windows and macOS are not supported (`termios`/`tty`, `SIGWINCH`, and `pw-record`/`parec` are Linux-specific).
+- **Direct Audio Backends:** Native `libpipewire` C bindings, raw ALSA (`arecord`), and JACK are not implemented yet (can be added by implementing `AudioSource` in `src/visualizer/audio/`).
+- **Audio File Playback:** `vizz` visualizes live system loopback audio (or `--demo`); it does not decode or play MP3/FLAC/WAV files directly.
+- **Non-Truecolor / 16-Color Terminals:** Rendering emits 24-bit `\x1b[38;2;R;G;Bm` / `\x1b[48;2;R;G;Bm` Truecolor escapes without an 8/16/256-color fallback.
+
+---
+
+## Installation (Arch Linux / PEP 668 Compliant)
+
+### Option 1: Live-Editable Dev Install (`pipx` or `uv`)
+Best if you plan to tweak modes or themes locally:
+
+```bash
+# Using pipx (reuses system python-numpy)
+pipx install --system-site-packages --editable .
+
+# Or using uv
+uv tool install --editable .
+```
+
+### Option 2: Native Arch System Package (`makepkg`)
+Builds and installs `vizz` plus `man vizz` system-wide using Arch's `python` and `python-numpy`:
+
+```bash
+cd packaging/arch && makepkg -si
+```
+
+### Option 3: Run Directly Without Installing
+From the repository root:
+
+```bash
+PYTHONPATH=src python3 -m visualizer
+```
+
+---
+
+## Usage & CLI Options
+
+```bash
+vizz                     # Live PipeWire / PulseAudio system audio
+vizz --demo              # Synthetic audio demo (no music needed)
+vizz --mode radial --theme synthwave --fx chroma
+vizz --backend pulseaudio
+vizz --list-modes        # List all 12 modes
+vizz --list-themes       # List all 15 themes
+vizz --version           # Show version
+vizz --help              # Full options & keybindings
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--mode MODE` | Initial visualization mode (default: `spectrum`) |
+| `--theme THEME` | Initial Truecolor theme (default: `cyberpunk`) |
+| `--fx {off,shake,chroma}` | Initial post-processing FX (default: `off`) |
+| `--fps {15,30,60,90}` | Target frame rate preset (default: `60`) |
+| `--backend {auto,pipewire,pulseaudio,mock}` | Audio capture backend (default: `auto`) |
+| `--device DEVICE` | Optional sink/monitor override (default: active output) |
+| `--sample-rate HZ` | Audio sample rate in Hz (default: `48000`) |
+| `--demo` | Run built-in synthetic stereo audio generator |
+| `--list-modes` | Print all visualization modes and exit |
+| `--list-themes` | Print all Truecolor themes and exit |
+| `--version` | Print version and exit |
+
+---
+
+## Live Keybindings
+
+| Key | Action |
+| :--- | :--- |
+| `Tab` / `m` | Cycle visualization mode forward |
+| `Shift+Tab` | Cycle visualization mode backward |
+| `t` / `T` | Cycle color theme forward / backward |
+| `x` | Cycle post-processing FX (`off` → `shake` → `chroma`) |
+| `f` | Cycle target FPS (`15` → `30` → `60` → `90`) |
+| `+` / `-` | Increase / decrease input gain |
+| `]` / `[` | Increase / decrease smoothing factor |
+| `Space` | Pause / freeze current frame |
+| `q` / `Ctrl+C` | Quit and restore terminal state |
+
+---
+
+## Architecture & Testing
+
+`vizz` uses a strict three-layer architecture:
+- `src/visualizer/audio/` — Stereo PCM capture thread writing to a lock-free SPSC NumPy ring buffer (`buffer.py`).
+- `src/visualizer/dsp/` — Pure NumPy FFT, log-binning, smoothing, zero-crossing trigger, and `AudioMetrics` (3-band energy, spectral flux beat detection, 12-tone chromagram).
+- `src/visualizer/ui/` — Braille (`2×4`) & half-block (`▀`) canvases, 15 Truecolor themes, post-processing, and differential DEC 2026 ANSI rendering.
+
+Run the automated test suite:
+
+```bash
+pytest -v
+```
