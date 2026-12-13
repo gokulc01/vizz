@@ -14,8 +14,7 @@ optdepends=(
 )
 makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-# TODO: tag v0.1.0, push to GitHub, and run `updpkgsums` to replace 'SKIP' with the real sha256sum
-sha256sums=('SKIP')
+sha256sums=('d7df875fee0d25eb320dcd3e9fbc02530e1f23cf9f528e881d3a4efbbb3cfb54')
 
 build() {
   cd "$srcdir/$pkgname-$pkgver"
