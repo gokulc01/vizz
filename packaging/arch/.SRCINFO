@@ -1,0 +1,20 @@
+pkgbase = vizz
+	pkgdesc = Lightweight 60+ FPS 24-bit Truecolor terminal music visualizer for Linux
+	pkgver = 0.2.3
+	pkgrel = 1
+	url = https://github.com/gokulc01/vizz
+	arch = any
+	license = MIT
+	makedepends = python-build
+	makedepends = python-installer
+	makedepends = python-setuptools
+	makedepends = python-wheel
+	depends = python
+	depends = python-numpy
+	optdepends = pipewire: native PipeWire audio capture via pw-record
+	optdepends = pipewire-pulse: PulseAudio monitor capture via parec
+	options = !debug
+	source = vizz-0.2.3.tar.gz::https://github.com/gokulc01/vizz/archive/refs/tags/v0.2.3.tar.gz
+	sha256sums = 2b1aab36e52e4670da073a8788942d539996df19fceec4efcce58c467edd162e
+
+pkgname = vizz
