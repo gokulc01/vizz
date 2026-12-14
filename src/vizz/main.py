@@ -617,6 +617,32 @@ def render_mode_frame(
             row_offset=row_offset,
             animate=not state.paused,
         )
+    elif mode is VisualMode.LINE_RIPPLE:
+        raw_bins = fft_proc.process(sample_window, gain=state.gain)
+        smooth_bins, _ = mono_smoother.update(raw_bins, dt=dt, smoothing=state.smoothing)
+        metrics = (
+            metrics_proc.process(
+                sample_window,
+                gain=state.gain,
+                smoothing=state.smoothing,
+                dt=dt,
+                mags=fft_proc.last_mags,
+            )
+            if metrics_proc is not None
+            else None
+        )
+        views.line_ripple.render(
+            grid,
+            smooth_bins,
+            bass=metrics.bass if metrics is not None else 0.0,
+            treble=metrics.treble if metrics is not None else 0.0,
+            beat_triggered=metrics.beat_triggered if metrics is not None else False,
+            beat_intensity=metrics.beat_intensity if metrics is not None else 0.0,
+            lut=lut,
+            dt=sim_dt,
+            row_offset=row_offset,
+            animate=not state.paused,
+        )
 
 
 def run(config: VisualizerConfig, source: AudioSource, *, initial_fx: str = "off") -> int:

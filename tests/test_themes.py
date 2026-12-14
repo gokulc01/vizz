@@ -182,3 +182,15 @@ def test_rgb_loop_dynamic_hue_rotation_and_static_noop() -> None:
         assert lut.update(0.25) is True
         second = renderer.render(grid, lut)
         assert b"\x1b[38;2;" in second
+
+
+def test_rgb_loop_substep_dt_unchanged_palette_version() -> None:
+    _, theme = get_theme("rgb_loop")
+    lut = ThemeLUT(theme, height=16)
+    # Initial update sets _last_rgb_shift
+    lut.update(0.05)
+    v0 = lut.palette_version
+    # Tiny dt (< 1/256th of a cycle at 0.11 cycles/s) keeps quantized shift unchanged
+    changed = lut.update(0.0001)
+    assert changed is True
+    assert lut.palette_version == v0

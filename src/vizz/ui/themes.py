@@ -126,7 +126,22 @@ THEMES: tuple[Theme, ...] = (
 )
 
 _THEME_256_CACHE: dict[str, NDArray[np.uint8]] = {}
-_THEME_PALETTE_CACHE: dict[str, tuple[list[str], list[str], NDArray[np.uint8], str, str]] = {}
+_THEME_PALETTE_CACHE: dict[
+    str, tuple[list[str], list[str], list[bytes], list[bytes], NDArray[np.uint8], str, str]
+] = {}
+_RGB_LOOP_TABLES: (
+    tuple[
+        list[NDArray[np.uint8]],
+        list[NDArray[np.uint8]],
+        list[list[str]],
+        list[list[str]],
+        list[list[bytes]],
+        list[list[bytes]],
+        list[str],
+        list[str],
+    ]
+    | None
+) = None
 
 
 def _build_hsv_ring_256() -> NDArray[np.float32]:
@@ -213,9 +228,104 @@ def build_theme_lut_256(theme: Theme) -> NDArray[np.uint8]:
     return lut
 
 
+def _ensure_rgb_loop_tables() -> tuple[
+    list[NDArray[np.uint8]],
+    list[NDArray[np.uint8]],
+    list[list[str]],
+    list[list[str]],
+    list[list[bytes]],
+    list[list[bytes]],
+    list[str],
+    list[str],
+]:
+    """Lazily precompute all 256 discrete rgb_loop shift tables for zero-alloc updates."""
+    global _RGB_LOOP_TABLES
+    if _RGB_LOOP_TABLES is not None:
+        return _RGB_LOOP_TABLES
+
+    luts_256: list[NDArray[np.uint8]] = []
+    pal_rgbs: list[NDArray[np.uint8]] = []
+    fg_strs: list[list[str]] = []
+    bg_strs: list[list[str]] = []
+    fg_bytes_all: list[list[bytes]] = []
+    bg_bytes_all: list[list[bytes]] = []
+    peak_strs: list[str] = []
+    head_strs: list[str] = []
+
+    work_f32 = np.zeros((256, 3), dtype=np.float32)
+    hue_idx = np.zeros(256, dtype=np.int32)
+
+    for shift in range(256):
+        np.add(_HUE_OFFSETS_256, shift, out=hue_idx)
+        np.bitwise_and(hue_idx, 255, out=hue_idx)
+        np.take(_HSV_RING_256, hue_idx, axis=0, out=work_f32)
+        np.multiply(work_f32, _VAL_RAMP_256, out=work_f32)
+        np.rint(work_f32, out=work_f32)
+        np.clip(work_f32, 0.0, 255.0, out=work_f32)
+        lut_256 = work_f32.astype(np.uint8)
+        lut_256[0] = 0
+        luts_256.append(lut_256)
+
+        rgb_arr = np.zeros((PALETTE_SIZE + 3, 3), dtype=np.uint8)
+        np.take(lut_256, _PALETTE_SAMPLE_IDX, axis=0, out=rgb_arr[:PALETTE_SIZE])
+
+        fg_s: list[str] = []
+        bg_s: list[str] = []
+        fg_b: list[bytes] = []
+        bg_b: list[bytes] = []
+        for i in range(PALETTE_SIZE):
+            r = int(rgb_arr[i, 0])
+            g = int(rgb_arr[i, 1])
+            b = int(rgb_arr[i, 2])
+            fs = f"\x1b[38;2;{r};{g};{b}m"
+            bs = f"\x1b[48;2;{r};{g};{b}m"
+            fg_s.append(fs)
+            bg_s.append(bs)
+            fg_b.append(fs.encode("ascii"))
+            bg_b.append(bs.encode("ascii"))
+
+        peak_idx = (shift + 170) & 255
+        pr = min(255, int(_HSV_RING_256[peak_idx, 0] * 0.45 + 140))
+        pg = min(255, int(_HSV_RING_256[peak_idx, 1] * 0.45 + 140))
+        pb = min(255, int(_HSV_RING_256[peak_idx, 2] * 0.45 + 140))
+        rgb_arr[FG_PEAK] = (pr, pg, pb)
+        peak_s = f"\x1b[38;2;{pr};{pg};{pb}m"
+        fg_s.append(peak_s)
+        fg_b.append(peak_s.encode("ascii"))
+
+        head_idx = (shift + 64) & 255
+        hr = int(_HSV_RING_256[head_idx, 0])
+        hg = int(_HSV_RING_256[head_idx, 1])
+        hb = int(_HSV_RING_256[head_idx, 2])
+        rgb_arr[FG_HEADER] = (hr, hg, hb)
+        head_s = f"\x1b[38;2;{hr};{hg};{hb}m"
+        fg_s.append(head_s)
+        fg_b.append(head_s.encode("ascii"))
+
+        pal_rgbs.append(rgb_arr)
+        fg_strs.append(fg_s)
+        bg_strs.append(bg_s)
+        fg_bytes_all.append(fg_b)
+        bg_bytes_all.append(bg_b)
+        peak_strs.append(peak_s)
+        head_strs.append(head_s)
+
+    _RGB_LOOP_TABLES = (
+        luts_256,
+        pal_rgbs,
+        fg_strs,
+        bg_strs,
+        fg_bytes_all,
+        bg_bytes_all,
+        peak_strs,
+        head_strs,
+    )
+    return _RGB_LOOP_TABLES
+
+
 def _build_theme_palettes(
     theme: Theme,
-) -> tuple[list[str], list[str], NDArray[np.uint8], str, str]:
+) -> tuple[list[str], list[str], list[bytes], list[bytes], NDArray[np.uint8], str, str]:
     """Build and cache quantized fg/bg ANSI palettes and RGB array for ``theme``."""
     cached = _THEME_PALETTE_CACHE.get(theme.name)
     if cached is not None:
@@ -224,14 +334,20 @@ def _build_theme_palettes(
     lut_256 = build_theme_lut_256(theme)
     fg_list: list[str] = []
     bg_list: list[str] = []
+    fg_bytes: list[bytes] = []
+    bg_bytes: list[bytes] = []
     rgb_vals = np.zeros((PALETTE_SIZE + 3, 3), dtype=np.uint8)
 
     for i in range(PALETTE_SIZE):
         idx_256 = min(255, int(round(i * 255.0 / max(1, PALETTE_SIZE - 1))))
         r, g, b = (int(lut_256[idx_256, 0]), int(lut_256[idx_256, 1]), int(lut_256[idx_256, 2]))
         q_rgb = quantize_rgb((r, g, b))
-        fg_list.append(ThemeLUT.rgb_fg(q_rgb))
-        bg_list.append(ThemeLUT.rgb_bg(q_rgb))
+        fs = ThemeLUT.rgb_fg(q_rgb)
+        bs = ThemeLUT.rgb_bg(q_rgb)
+        fg_list.append(fs)
+        bg_list.append(bs)
+        fg_bytes.append(fs.encode("ascii"))
+        bg_bytes.append(bs.encode("ascii"))
         rgb_vals[i] = q_rgb
 
     peak_q = quantize_rgb(theme.peak_rgb)
@@ -241,11 +357,13 @@ def _build_theme_palettes(
 
     fg_list.append(peak_ansi)  # index FG_PEAK = 64
     fg_list.append(header_ansi)  # index FG_HEADER = 65
+    fg_bytes.append(peak_ansi.encode("ascii"))
+    fg_bytes.append(header_ansi.encode("ascii"))
     rgb_vals[FG_PEAK] = peak_q
     rgb_vals[FG_HEADER] = head_q
     rgb_vals[PALETTE_SIZE + 2] = (0, 0, 0)  # fallback for FG_DEFAULT (-1)
 
-    result = (fg_list, bg_list, rgb_vals, peak_ansi, header_ansi)
+    result = (fg_list, bg_list, fg_bytes, bg_bytes, rgb_vals, peak_ansi, header_ansi)
     _THEME_PALETTE_CACHE[theme.name] = result
     return result
 
@@ -254,6 +372,8 @@ class ThemeLUT:
     """Precomputed quantized Truecolor ANSI lookup tables for fg/bg and rows."""
 
     _RGB_FG_TABLE: list[str] | None = None
+    _RGB_FG_BYTES: list[bytes] | None = None
+    _RGB_FG_VALS: NDArray[np.uint8] | None = None
 
     def __init__(self, theme: Theme, height: int) -> None:
         self._theme = theme
@@ -262,17 +382,13 @@ class ThemeLUT:
         self._is_dynamic: bool = False
         self._rgb_phase: float = 0.0
         self._rgb_speed: float = 0.11
-
-        self._dyn_lut_256: NDArray[np.uint8] = np.zeros((256, 3), dtype=np.uint8)
-        self._dyn_palette_fg: list[str] = [""] * (PALETTE_SIZE + 2)
-        self._dyn_palette_bg: list[str] = [""] * PALETTE_SIZE
-        self._dyn_palette_rgb: NDArray[np.uint8] = np.zeros((PALETTE_SIZE + 3, 3), dtype=np.uint8)
-        self._dyn_hue_idx: NDArray[np.int32] = np.zeros(256, dtype=np.int32)
-        self._dyn_work_f32: NDArray[np.float32] = np.zeros((256, 3), dtype=np.float32)
+        self._last_rgb_shift: int = -1
 
         self.lut_256: NDArray[np.uint8] = build_theme_lut_256(theme)
         self.palette_fg: list[str] = []
         self.palette_bg: list[str] = []
+        self.palette_fg_bytes: list[bytes] = []
+        self.palette_bg_bytes: list[bytes] = []
         self.palette_rgb_vals: NDArray[np.uint8] = np.zeros((PALETTE_SIZE + 3, 3), dtype=np.uint8)
         self.row_indices: list[int] = []
         self.row_ansi: list[str] = []
@@ -285,7 +401,14 @@ class ThemeLUT:
                 for g in range(8)
                 for b in range(8)
             ]
+            ThemeLUT._RGB_FG_BYTES = [seq.encode("ascii") for seq in ThemeLUT._RGB_FG_TABLE]
+            ThemeLUT._RGB_FG_VALS = np.array(
+                [(r * 36, g * 36, b * 36) for r in range(8) for g in range(8) for b in range(8)],
+                dtype=np.uint8,
+            )
         self.rgb_fg_table: list[str] = ThemeLUT._RGB_FG_TABLE
+        self.rgb_fg_bytes: list[bytes] = ThemeLUT._RGB_FG_BYTES  # type: ignore[assignment]
+        self.rgb_fg_vals: NDArray[np.uint8] = ThemeLUT._RGB_FG_VALS  # type: ignore[assignment]
         self.rebuild(theme, height)
 
     @staticmethod
@@ -326,64 +449,37 @@ class ThemeLUT:
             return "\x1b[49m"
         return self.palette_bg[idx]
 
-    def _sync_rgb_loop(self) -> None:
-        """Update dynamic rgb_loop LUT and ANSI palettes in-place with zero allocations."""
+    def _sync_rgb_loop(self) -> bool:
+        """Swap dynamic rgb_loop LUT and ANSI palettes from precomputed tables (zero allocs)."""
         shift = int(self._rgb_phase * 256.0) & 255
-        np.add(_HUE_OFFSETS_256, shift, out=self._dyn_hue_idx)
-        np.bitwise_and(self._dyn_hue_idx, 255, out=self._dyn_hue_idx)
-        np.take(_HSV_RING_256, self._dyn_hue_idx, axis=0, out=self._dyn_work_f32)
-        np.multiply(self._dyn_work_f32, _VAL_RAMP_256, out=self._dyn_work_f32)
-        np.rint(self._dyn_work_f32, out=self._dyn_work_f32)
-        np.clip(self._dyn_work_f32, 0.0, 255.0, out=self._dyn_work_f32)
-        np.copyto(self._dyn_lut_256, self._dyn_work_f32, casting="unsafe")
-        self._dyn_lut_256[0] = 0
-
-        np.take(
-            self._dyn_lut_256,
-            _PALETTE_SAMPLE_IDX,
-            axis=0,
-            out=self._dyn_palette_rgb[:PALETTE_SIZE],
-        )
-        rgb_arr = self._dyn_palette_rgb
-        fg_list = self._dyn_palette_fg
-        bg_list = self._dyn_palette_bg
-        for i in range(PALETTE_SIZE):
-            r = int(rgb_arr[i, 0])
-            g = int(rgb_arr[i, 1])
-            b = int(rgb_arr[i, 2])
-            fg_list[i] = f"\x1b[38;2;{r};{g};{b}m"
-            bg_list[i] = f"\x1b[48;2;{r};{g};{b}m"
-
-        peak_idx = (shift + 170) & 255
-        pr = min(255, int(_HSV_RING_256[peak_idx, 0] * 0.45 + 140))
-        pg = min(255, int(_HSV_RING_256[peak_idx, 1] * 0.45 + 140))
-        pb = min(255, int(_HSV_RING_256[peak_idx, 2] * 0.45 + 140))
-        rgb_arr[FG_PEAK, 0] = pr
-        rgb_arr[FG_PEAK, 1] = pg
-        rgb_arr[FG_PEAK, 2] = pb
-        self.peak_ansi = f"\x1b[38;2;{pr};{pg};{pb}m"
-        fg_list[FG_PEAK] = self.peak_ansi
-
-        head_idx = (shift + 64) & 255
-        hr = int(_HSV_RING_256[head_idx, 0])
-        hg = int(_HSV_RING_256[head_idx, 1])
-        hb = int(_HSV_RING_256[head_idx, 2])
-        rgb_arr[FG_HEADER, 0] = hr
-        rgb_arr[FG_HEADER, 1] = hg
-        rgb_arr[FG_HEADER, 2] = hb
-        self.header_ansi = f"\x1b[38;2;{hr};{hg};{hb}m"
-        fg_list[FG_HEADER] = self.header_ansi
-
+        if shift == self._last_rgb_shift:
+            return False
+        self._last_rgb_shift = shift
+        luts_256, pal_rgbs, fg_strs, bg_strs, fg_b, bg_b, peak_s, head_s = _ensure_rgb_loop_tables()
+        self.lut_256 = luts_256[shift]
+        self.palette_rgb_vals = pal_rgbs[shift]
+        fg_list = fg_strs[shift]
+        self.palette_fg = fg_list
+        self.palette_bg = bg_strs[shift]
+        self.palette_fg_bytes = fg_b[shift]
+        self.palette_bg_bytes = bg_b[shift]
+        self.peak_ansi = peak_s[shift]
+        self.header_ansi = head_s[shift]
         if self.row_indices:
-            self.row_ansi = [fg_list[idx] for idx in self.row_indices]
+            if len(self.row_ansi) != len(self.row_indices):
+                self.row_ansi = [fg_list[idx] for idx in self.row_indices]
+            else:
+                for k, idx in enumerate(self.row_indices):
+                    self.row_ansi[k] = fg_list[idx]
+        return True
 
     def update(self, dt: float) -> bool:
         """Advance dynamic theme phase by ``dt`` seconds (no-op for static themes)."""
         if not self._is_dynamic:
             return False
         self._rgb_phase = (self._rgb_phase + max(0.0, float(dt)) * self._rgb_speed) % 1.0
-        self._sync_rgb_loop()
-        self.palette_version += 1
+        if self._sync_rgb_loop():
+            self.palette_version += 1
         return True
 
     def rebuild(self, theme: Theme, height: int) -> None:
@@ -399,16 +495,16 @@ class ThemeLUT:
         self.row_indices = [self.quantize_level(row / denom_h) for row in range(height)]
 
         if self._is_dynamic:
-            self.lut_256 = self._dyn_lut_256
-            self.palette_fg = self._dyn_palette_fg
-            self.palette_bg = self._dyn_palette_bg
-            self.palette_rgb_vals = self._dyn_palette_rgb
+            self._last_rgb_shift = -1
+            self.row_ansi = [""] * len(self.row_indices)
             self._sync_rgb_loop()
         else:
             self.lut_256 = build_theme_lut_256(theme)
             (
                 self.palette_fg,
                 self.palette_bg,
+                self.palette_fg_bytes,
+                self.palette_bg_bytes,
                 self.palette_rgb_vals,
                 self.peak_ansi,
                 self.header_ansi,

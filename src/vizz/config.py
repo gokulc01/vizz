@@ -26,6 +26,7 @@ class VisualMode(StrEnum):
     MOIRE = "moire"
     MESH_GRID = "mesh_grid"
     GRAVITY_SWARM = "gravity_swarm"
+    LINE_RIPPLE = "line_ripple"
 
     def next(self) -> VisualMode:
         """Cycle forward to the next visualization mode (Tab / m)."""

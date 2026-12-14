@@ -1,12 +1,12 @@
 # vizz
 
-A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux featuring 16 interactive visualization modes, 16 Truecolor themes (including animated `rgb_loop`), automatic gain control (AGC), global Bass-Shake + Chromatic Aberration post-processing, and DEC 2026 synchronized differential ANSI rendering.
+A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux featuring 17 interactive visualization modes, 16 Truecolor themes (including animated `rgb_loop`), automatic gain control (AGC), global Bass-Shake + Chromatic Aberration post-processing, and DEC 2026 synchronized differential ANSI rendering.
 
 ---
 
 ## Features
 
-- **16 Interactive Visualization Modes:**
+- **17 Interactive Visualization Modes:**
   1. `spectrum` — Logarithmic FFT frequency bars with Unicode sub-character blocks (`▁`–`█`) and gravity peak-hold markers
   2. `vectorscope` — Stereo Lissajous (`L` vs `R`) on a 2×4 Braille canvas
   3. `waveform` — Rising-edge zero-crossing stabilized oscilloscope on a 2×4 Braille canvas
@@ -21,13 +21,14 @@ A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux fea
   12. `radial` — Radial / Polar Spectrum with 72 mirrored spokes, rotation, and floating peak-hold tips
   13. `kaleidoscope` — Polar Kaleidoscope: mirror-symmetric stained-glass mandala on the 2× vertical half-block (`▀`) canvas
   14. `moire` — Moiré Wave Interference: orbiting concentric wave emitters forming curving optical fringes
-  15. `mesh_grid` — 3D Ripple Mesh: non-spinning infinite-looking 44×68 rectangular wireframe tilted 30° back with slow circular outward ripples
+  15. `mesh_grid` — 3D Ripple Mesh: non-spinning infinite-looking 44×68 rectangular wireframe tilted 30° back with adaptive bass-AGC circular ripples, mid-band sector sculpting, and treble spikes
   16. `gravity_swarm` — Spectral Gravity Swarm: 2,048 Braille stardust particles orbiting 8 static FFT frequency wells, pulled by the dominant band
+  17. `line_ripple` — 3D Line Ripple: ~60°-tilted horizontal spectrometer line radiating traveling FFT frequency ridges across a 3D wireframe mesh
 - **16 Curated 24-bit Truecolor Themes:**
   `cyberpunk`, `nord`, `ember`, `monochrome`, `synthwave`, `aurora`, `magma`, `tokyo_night`, `catppuccin`, `gruvbox`, `abyss`, `acid_cyber`, `vaporwave`, `phosphor_green`, `phosphor_amber`, `rgb_loop` (animated 360° HSV hue loop)
 - **Auto-Gain Control (`g`):** Asymmetric `AutoScaler` peak follower with soft `tanh` headroom saturation for signal-driven views (`spectrum`, `mirror_spectrum`, `radial`, `waveform`, `vectorscope`).
 - **Global Post-Processing (`x`):** Live-toggleable `off` → `shake` (trauma-squared bass recoil) → `chroma` (transient RGB chromatic aberration split).
-- **Zero-Flicker & `tmux`-Friendly:** Vectorized cell-level differential ANSI emitter with cursor-jump gap coalescing, quantized SGR state tracking, and DEC 2026 Synchronized Output (`\x1b[?2026h` ... `\x1b[?2026l`).
+- **Zero-Flicker & `tmux`-Friendly:** Vectorized cell-level differential ANSI emitter with perceptual RGB deadband gating, combined FG+BG SGR escapes, trailing `\x1b[K` erasure, cursor-jump gap coalescing, and DEC 2026 Synchronized Output (`\x1b[?2026h` ... `\x1b[?2026l`).
 - **Dynamic Audio Routing:** Automatically follows the active default output sink (speakers, headphones, Bluetooth, etc.) without hardcoding any device name.
 - **Minimal Dependencies:** Python 3.11+ stdlib + `numpy` only.
 
@@ -175,6 +176,15 @@ A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux fea
     ·  *  ·  .   ·   .  *
 ```
 
+17. **`line_ripple`** — 3D Line Ripple (60°-tilted spectrometer wave mesh):
+```text
+   ▁▃▅▇▅▃▁▂▄▆▄▂▁   <-- live FFT spectrometer line
+  /  /  /  /  /  /
+ +--+--+--+--+--+--+
+  \  \  \  \  \  \
+   +--+--+--+--+--+--+
+```
+
 ---
 
 ## Supported vs. Not Supported
@@ -232,7 +242,7 @@ vizz                     # Live PipeWire / PulseAudio system audio
 vizz --demo              # Synthetic audio demo (no music needed)
 vizz --mode radial --theme synthwave --fx chroma
 vizz --backend pulseaudio
-vizz --list-modes        # List all 16 modes
+vizz --list-modes        # List all 17 modes
 vizz --list-themes       # List all 16 themes
 vizz --version           # Show version
 vizz --help              # Full options & keybindings

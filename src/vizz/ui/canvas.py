@@ -23,6 +23,15 @@ _BIT_LUT = np.array(_BRAILLE_BITS, dtype=np.uint8)
 class BrailleCanvas:
     """2x4 sub-pixel canvas per terminal cell using Unicode Braille (U+2800..U+28FF)."""
 
+    _t_cache: dict[int, NDArray[np.float32]] = {}
+    _line_cap: int = 0
+    _f32_xs: NDArray[np.float32] = np.empty(0, dtype=np.float32)
+    _f32_ys: NDArray[np.float32] = np.empty(0, dtype=np.float32)
+    _xs_flat: NDArray[np.intp] = np.empty(0, dtype=np.intp)
+    _ys_flat: NDArray[np.intp] = np.empty(0, dtype=np.intp)
+    _valid_flat: NDArray[np.bool_] = np.empty(0, dtype=np.bool_)
+    _tmp_bool: NDArray[np.bool_] = np.empty(0, dtype=np.bool_)
+
     def __init__(self, width: int, height: int) -> None:
         self.width = max(1, width)
         self.height = max(1, height)
@@ -30,7 +39,19 @@ class BrailleCanvas:
         self.sub_height = self.height * 4
         self._masks: NDArray[np.uint8] = np.zeros((self.height, self.width), dtype=np.uint8)
         self._fg: NDArray[np.int16] = np.full((self.height, self.width), FG_DEFAULT, dtype=np.int16)
-        self._t_cache: dict[int, NDArray[np.float32]] = {}
+
+    @classmethod
+    def _ensure_line_bufs(cls, total: int) -> None:
+        if total <= cls._line_cap:
+            return
+        cap = max(total, max(4096, cls._line_cap * 2))
+        cls._line_cap = cap
+        cls._f32_xs = np.empty(cap, dtype=np.float32)
+        cls._f32_ys = np.empty(cap, dtype=np.float32)
+        cls._xs_flat = np.empty(cap, dtype=np.intp)
+        cls._ys_flat = np.empty(cap, dtype=np.intp)
+        cls._valid_flat = np.empty(cap, dtype=np.bool_)
+        cls._tmp_bool = np.empty(cap, dtype=np.bool_)
 
     def resize(self, width: int, height: int) -> None:
         """Resize canvas buffers if dimensions changed."""
@@ -129,27 +150,54 @@ class BrailleCanvas:
         dy = sy1 - sy0
         max_span = int(max(np.max(np.abs(dx)), np.max(np.abs(dy))))
         steps = min(max(1, max_span), max(sub_w, sub_h))
+        s_pts = steps + 1
+        m_on = int(sx0.shape[0])
+        total = m_on * s_pts
 
         t = self._t_cache.get(steps)
         if t is None:
-            t = np.linspace(0.0, 1.0, steps + 1, dtype=np.float32)[None, :]
+            t = np.linspace(0.0, 1.0, s_pts, dtype=np.float32)[None, :]
             self._t_cache[steps] = t
 
-        xs = np.rint(sx0[:, None] + dx[:, None] * t).astype(np.intp)
-        ys = np.rint(sy0[:, None] + dy[:, None] * t).astype(np.intp)
-        valid = (xs >= 0) & (xs < sub_w) & (ys >= 0) & (ys < sub_h)
+        self._ensure_line_bufs(total)
+        fxs = self._f32_xs[:total].reshape(m_on, s_pts)
+        fys = self._f32_ys[:total].reshape(m_on, s_pts)
+        xs = self._xs_flat[:total].reshape(m_on, s_pts)
+        ys = self._ys_flat[:total].reshape(m_on, s_pts)
+        valid = self._valid_flat[:total].reshape(m_on, s_pts)
+        tmp_b = self._tmp_bool[:total].reshape(m_on, s_pts)
+
+        np.multiply(dx[:, None].astype(np.float32), t, out=fxs)
+        fxs += sx0[:, None].astype(np.float32)
+        np.rint(fxs, out=fxs)
+        np.copyto(xs, fxs, casting="unsafe")
+
+        np.multiply(dy[:, None].astype(np.float32), t, out=fys)
+        fys += sy0[:, None].astype(np.float32)
+        np.rint(fys, out=fys)
+        np.copyto(ys, fys, casting="unsafe")
+
+        np.greater_equal(xs, 0, out=valid)
+        np.less(xs, sub_w, out=tmp_b)
+        valid &= tmp_b
+        np.greater_equal(ys, 0, out=tmp_b)
+        valid &= tmp_b
+        np.less(ys, sub_h, out=tmp_b)
+        valid &= tmp_b
+
         if not np.any(valid):
             return
 
         vx = xs[valid]
         vy = ys[valid]
-        np.bitwise_or.at(self._masks, (vy >> 2, vx >> 1), _BIT_LUT[vx & 1, vy & 3])
+        flat_cells = (vy >> 2) * self.width + (vx >> 1)
+        np.bitwise_or.at(self._masks.ravel(), flat_cells, _BIT_LUT[vx & 1, vy & 3])
         if isinstance(fg_idx, int):
-            self._fg[vy >> 2, vx >> 1] = fg_idx
+            self._fg.ravel()[flat_cells] = fg_idx
         else:
             s_fg = fg_idx[on_screen]
             vfg = np.broadcast_to(s_fg[:, None], xs.shape)[valid]
-            self._fg[vy >> 2, vx >> 1] = vfg
+            self._fg.ravel()[flat_cells] = vfg
 
     def blit_to(self, grid: CellGrid, row_offset: int = 0) -> None:
         """Write rendered Braille cells into ``grid`` in vectorized NumPy."""

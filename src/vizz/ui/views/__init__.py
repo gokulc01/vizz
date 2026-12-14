@@ -7,6 +7,7 @@ from vizz.ui.views.doom_fire import DoomFireView
 from vizz.ui.views.gravity_swarm import GravitySwarmView
 from vizz.ui.views.helix import DoubleHelixView
 from vizz.ui.views.kaleidoscope import KaleidoscopeView
+from vizz.ui.views.line_ripple import LineRippleView
 from vizz.ui.views.lorenz import LorenzView
 from vizz.ui.views.mesh_grid import MeshGridView
 from vizz.ui.views.mirror_spectrum import MirrorSpectrumView
@@ -41,6 +42,7 @@ class ViewRegistry:
         self.moire = MoireView(width=width, height=height)
         self.mesh_grid = MeshGridView(width=width, height=height)
         self.gravity_swarm = GravitySwarmView(width=width, height=height)
+        self.line_ripple = LineRippleView(width=width, height=height)
         self._map: dict[VisualMode, object] = {
             VisualMode.SPECTRUM: self.spectrum,
             VisualMode.VECTORSCOPE: self.vectorscope,
@@ -58,6 +60,7 @@ class ViewRegistry:
             VisualMode.MOIRE: self.moire,
             VisualMode.MESH_GRID: self.mesh_grid,
             VisualMode.GRAVITY_SWARM: self.gravity_swarm,
+            VisualMode.LINE_RIPPLE: self.line_ripple,
         }
 
     def get(self, mode: VisualMode) -> object:
@@ -70,6 +73,7 @@ __all__ = [
     "DoubleHelixView",
     "GravitySwarmView",
     "KaleidoscopeView",
+    "LineRippleView",
     "LorenzView",
     "MeshGridView",
     "MirrorSpectrumView",

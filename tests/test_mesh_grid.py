@@ -14,7 +14,7 @@ from vizz.ui.views.mesh_grid import MeshGridView
 
 def test_mesh_grid_circular_geometry() -> None:
     """Verify tilted rectangular grid topology, perspective narrowing, and viewport coverage."""
-    n_rows, n_cols = 44, 68
+    n_rows, n_cols = 32, 52
     view = MeshGridView(width=120, height=39, n_rows=n_rows, n_cols=n_cols)
     expected_edges = n_rows * (n_cols - 1) + (n_rows - 1) * n_cols
     assert view.edge_count == expected_edges
@@ -27,8 +27,8 @@ def test_mesh_grid_circular_geometry() -> None:
         sub_h=sub_h,
         fov_scale=fov_scale,
         near_z=0.5,
-        far_z=12.5,
-        center_y_frac=0.50,
+        far_z=16.5,
+        center_y_frac=0.34,
     )
     assert np.all(vis)
     px_g = px.reshape(n_rows, n_cols)
@@ -313,3 +313,158 @@ def test_mesh_grid_multi_ring_pinch_off_and_dual_regime_damping() -> None:
     active_ratio = e_active_end / max(1e-6, e_active_start)
     idle_ratio = e_idle_end / max(1e-6, e_idle_start)
     assert idle_ratio > active_ratio
+
+
+def test_mesh_grid_instant_t0_beat_flash_and_quiet_resting_dim() -> None:
+    """Single beat triggers instant t=0 core elevation/flash; silence settles to dim."""
+    _, theme = get_theme("cyberpunk")
+    lut = ThemeLUT(theme, height=39)
+    grid = CellGrid(120, 40)
+    view = MeshGridView(width=120, height=39)
+
+    center_idx = (view._n_rows // 2) * view._n_cols + (view._n_cols // 2)
+    view.render(
+        grid,
+        bass=0.9,
+        beat_triggered=True,
+        beat_intensity=0.95,
+        lut=lut,
+        dt=1.0 / 60.0,
+        row_offset=1,
+    )
+    assert view._core_flash > 0.70
+    assert float(view._vert_h[center_idx]) > 0.50
+    assert float(view._vert_level[center_idx]) > 0.65
+
+    # Settle in silence
+    for _ in range(360):
+        view.render(grid, bass=0.0, beat_triggered=False, lut=lut, dt=1.0 / 60.0, row_offset=1)
+    assert view._core_flash == 0.0
+    assert float(np.max(view._vert_level)) < 0.20
+
+
+def test_mesh_grid_multiband_independence_mid_treble_stereo() -> None:
+    """Verify mid angular sculpting, treble onset decay, and stereo L/R pan shift."""
+    _, theme = get_theme("synthwave")
+    lut = ThemeLUT(theme, height=39)
+    grid = CellGrid(120, 40)
+
+    # (a) Asymmetric mid FFT bins produce angular variance around outgoing ring
+    v_flat = MeshGridView(width=120, height=39)
+    v_asym = MeshGridView(width=120, height=39)
+    flat_bins = np.full(64, 0.5, dtype=np.float32)
+    asym_bins = np.zeros(64, dtype=np.float32)
+    asym_bins[8:16] = 1.0  # One mid sector active
+
+    for f in range(15):
+        v_flat.render(
+            grid,
+            bass=0.8 if f == 0 else 0.0,
+            mid=0.7,
+            beat_triggered=(f == 0),
+            beat_intensity=0.8,
+            bins=flat_bins,
+            lut=lut,
+            dt=1.0 / 60.0,
+        )
+        v_asym.render(
+            grid,
+            bass=0.8 if f == 0 else 0.0,
+            mid=0.7,
+            beat_triggered=(f == 0),
+            beat_intensity=0.8,
+            bins=asym_bins,
+            lut=lut,
+            dt=1.0 / 60.0,
+        )
+    assert float(np.std(v_asym._vert_h)) > float(np.std(v_flat._vert_h))
+    assert float(np.max(np.abs(v_asym._vert_h - v_flat._vert_h))) > 0.05
+
+    # (b) Treble transient triggers crisp spike that decays < 0.1 within 10 silent frames
+    v_tr = MeshGridView(width=120, height=39)
+    v_tr.render(grid, treble=0.0, lut=lut, dt=1.0 / 60.0)
+    v_tr.render(grid, treble=0.9, lut=lut, dt=1.0 / 60.0)
+    assert v_tr._treble_flash > 0.50
+    for _ in range(10):
+        v_tr.render(grid, treble=0.0, lut=lut, dt=1.0 / 60.0)
+    assert v_tr._treble_flash < 0.12
+
+    # (c) Stereo L > R vs R > L shifts pan origin left vs right
+    v_left = MeshGridView(width=120, height=39)
+    v_right = MeshGridView(width=120, height=39)
+    left_pcm = np.zeros((512, 2), dtype=np.float32)
+    left_pcm[:, 0] = 0.8
+    right_pcm = np.zeros((512, 2), dtype=np.float32)
+    right_pcm[:, 1] = 0.8
+
+    for _ in range(12):
+        v_left.render(grid, samples=left_pcm, lut=lut, dt=1.0 / 60.0)
+        v_right.render(grid, samples=right_pcm, lut=lut, dt=1.0 / 60.0)
+    assert v_left._pan_smooth < -0.4
+    assert v_right._pan_smooth > 0.4
+
+
+def test_mesh_grid_bass_agc_quiet_track_adaptation() -> None:
+    """Quiet rhythmic kicks (0.03 -> 0.12) trigger ripples as bass_peak adapts down."""
+    _, theme = get_theme("cyberpunk")
+    lut = ThemeLUT(theme, height=39)
+    grid = CellGrid(120, 40)
+    view = MeshGridView(width=120, height=39)
+
+    triggers = 0
+    for f in range(120):
+        bass_val = 0.12 if (f % 20 == 0 and f >= 20) else 0.03
+        prev_flash = view._core_flash
+        view.render(grid, bass=bass_val, beat_triggered=False, lut=lut, dt=1.0 / 60.0)
+        if view._core_flash > prev_flash + 0.3:
+            triggers += 1
+
+    assert triggers >= 3
+    assert float(np.max(np.abs(view._u_curr))) > 0.05
+
+
+def test_mesh_grid_bass_agc_loud_track_and_sustained_drone() -> None:
+    """Loud kicks trigger cleanly while a constant 0.60 drone stops triggering."""
+    _, theme = get_theme("synthwave")
+    lut = ThemeLUT(theme, height=39)
+    grid = CellGrid(120, 40)
+    view = MeshGridView(width=120, height=39)
+
+    # Loud kicks (0.40 -> 0.95)
+    loud_triggers = 0
+    for f in range(60):
+        bass_val = 0.95 if (f % 15 == 0) else 0.40
+        prev_flash = view._core_flash
+        view.render(grid, bass=bass_val, beat_triggered=False, lut=lut, dt=1.0 / 60.0)
+        if view._core_flash > prev_flash + 0.3:
+            loud_triggers += 1
+    assert loud_triggers >= 2
+    assert np.all(np.isfinite(view._u_curr))
+
+    # Sustained 0.60 drone for 180 frames raises bass_floor and stops triggering
+    drone_triggers = 0
+    for f in range(180):
+        prev_flash = view._core_flash
+        view.render(grid, bass=0.60, beat_triggered=False, lut=lut, dt=1.0 / 60.0)
+        if f >= 60 and view._core_flash > prev_flash + 0.1:
+            drone_triggers += 1
+    assert drone_triggers == 0
+    assert view._bass_floor > 0.45
+
+
+def test_mesh_grid_bass_agc_silence_noise_floor_rejection() -> None:
+    """Tiny background noise [0.0, 0.015] causes zero false ripple triggers."""
+    _, theme = get_theme("cyberpunk")
+    lut = ThemeLUT(theme, height=39)
+    grid = CellGrid(120, 40)
+    view = MeshGridView(width=120, height=39)
+    rng = np.random.default_rng(7)
+
+    for _ in range(180):
+        noise = float(rng.uniform(0.0, 0.015))
+        view.render(grid, bass=noise, beat_triggered=False, lut=lut, dt=1.0 / 60.0)
+        assert view._pulse_frames == 0
+        assert view._core_flash == 0.0
+
+    assert float(np.max(np.abs(view._u_curr))) == 0.0
+    assert float(np.max(view._vert_level)) <= 0.13
