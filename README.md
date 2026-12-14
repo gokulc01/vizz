@@ -21,7 +21,7 @@ A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux fea
   12. `radial` — Radial / Polar Spectrum with 72 mirrored spokes, rotation, and floating peak-hold tips
   13. `kaleidoscope` — Polar Kaleidoscope: mirror-symmetric stained-glass mandala on the 2× vertical half-block (`▀`) canvas
   14. `moire` — Moiré Wave Interference: orbiting concentric wave emitters forming curving optical fringes
-  15. `mesh_grid` — 3D Circular Ripple-Physics Mesh Grid: tilted circular drumhead driven by center-outward radial wave PDE physics
+  15. `mesh_grid` — 3D Ripple Mesh: non-spinning infinite-looking 44×68 rectangular wireframe tilted 30° back with slow circular outward ripples
   16. `gravity_swarm` — Spectral Gravity Swarm: 2,048 Braille stardust particles orbiting 8 static FFT frequency wells, pulled by the dominant band
 - **16 Curated 24-bit Truecolor Themes:**
   `cyberpunk`, `nord`, `ember`, `monochrome`, `synthwave`, `aurora`, `magma`, `tokyo_night`, `catppuccin`, `gruvbox`, `abyss`, `acid_cyber`, `vaporwave`, `phosphor_green`, `phosphor_amber`, `rgb_loop` (animated 360° HSV hue loop)
@@ -159,13 +159,13 @@ A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux fea
    '·._.·'   '·._.·'
 ```
 
-15. **`mesh_grid`** — 3D Circular Ripple-Physics Mesh Grid:
+15. **`mesh_grid`** — 3D Ripple Mesh (30°-tilted infinite rectangular grid):
 ```text
-        .-~~~-.
-     .-'  /^\  '-.
-    /  .-(   )-.  \
-    \  '-(___)-'  /
-     '-._______.-'
+    +--+--+--+--+--+--+
+   /  /  / .-. \  \  \
+  +--+--+-( o )-+--+--+
+ /  /  /   '-'   \  \  \
++--+--+-----+-----+--+--+
 ```
 
 16. **`gravity_swarm`** — Spectral Gravity Swarm:

@@ -46,15 +46,14 @@ def write_status_bar(
     """Write status header to row 0 if height >= 3. Returns plot row_offset."""
     if grid.height < 3:
         return 0
-    state = "PAUSED" if paused else f"{fps:4.0f}fps"
-    agc_lbl = "ON" if auto_scale else "OFF"
+    _ = backend
+    state = "PAUSED" if paused else f"{fps:.0f}fps"
+    agc_lbl = "on" if auto_scale else "off"
     label = MODE_LABELS.get(mode, mode)
     badge = f" [{label}]"
     rest = (
-        f" theme:{theme} fx:{fx} agc:{agc_lbl} src:{backend} "
-        f"gain:{gain:.1f}x smooth:{smoothing:.2f} spd:{speed:.1f}x {state} "
-        "| Tab/S-Tab:mode t:theme x:fx g:agc f:fps +/-:gain [/]:smooth "
-        ",/.:spd v:hud spc:pause q:quit"
+        f" theme:{theme} fx:{fx} agc:{agc_lbl} "
+        f"g:{gain:.1f} sm:{smoothing:.2f} spd:{speed:.1f}x {state}"
     )
     grid.set_text(0, 0, badge[: grid.width], fg_idx=FG_PEAK)
     if len(badge) < grid.width:
