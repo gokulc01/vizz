@@ -327,22 +327,26 @@ def render_mode_frame(
     elif mode is VisualMode.DOOM_FIRE:
         raw_bins = fft_proc.process(sample_window, gain=state.gain)
         smooth_bins, _ = mono_smoother.update(raw_bins, dt=dt, smoothing=state.smoothing)
-        beat_int = (
+        metrics = (
             metrics_proc.process(
                 sample_window,
                 gain=state.gain,
                 smoothing=state.smoothing,
                 dt=dt,
                 mags=fft_proc.last_mags,
-            ).beat_intensity
+            )
             if metrics_proc is not None
-            else 0.0
+            else None
         )
         views.doom_fire.render(
             grid,
             smooth_bins,
             lut=lut,
-            beat_intensity=beat_int,
+            bass=metrics.bass if metrics is not None else None,
+            mid=metrics.mid if metrics is not None else None,
+            treble=metrics.treble if metrics is not None else None,
+            beat_triggered=metrics.beat_triggered if metrics is not None else False,
+            beat_intensity=metrics.beat_intensity if metrics is not None else 0.0,
             dt=sim_dt,
             row_offset=row_offset,
             step=not state.paused,

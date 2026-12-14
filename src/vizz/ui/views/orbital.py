@@ -30,6 +30,7 @@ class OrbitalHarmonicsView:
 
         self._g_base = 1.4
         self._eps2 = np.float32(0.08 * 0.08)
+        self._r_min = np.float32(0.16)
 
         # Nested orbital radii from 0.24 to 0.90
         self._r_home: NDArray[np.float32] = np.linspace(0.24, 0.90, NUM_BODIES, dtype=np.float32)
@@ -46,7 +47,14 @@ class OrbitalHarmonicsView:
         # Preallocated scratch buffers for zero-allocation physics & scatter
         self._r2: NDArray[np.float32] = np.zeros(NUM_BODIES, dtype=np.float32)
         self._r_mag: NDArray[np.float32] = np.zeros(NUM_BODIES, dtype=np.float32)
+        self._denom: NDArray[np.float32] = np.zeros(NUM_BODIES, dtype=np.float32)
         self._inv_r3: NDArray[np.float32] = np.zeros(NUM_BODIES, dtype=np.float32)
+        self._r_hat: NDArray[np.float32] = np.zeros((NUM_BODIES, 2), dtype=np.float32)
+        self._v_rad: NDArray[np.float32] = np.zeros(NUM_BODIES, dtype=np.float32)
+        self._v_tan: NDArray[np.float32] = np.zeros(NUM_BODIES, dtype=np.float32)
+        self._v_orb: NDArray[np.float32] = np.zeros(NUM_BODIES, dtype=np.float32)
+        self._spring: NDArray[np.float32] = np.zeros(NUM_BODIES, dtype=np.float32)
+        self._tan_force: NDArray[np.float32] = np.zeros(NUM_BODIES, dtype=np.float32)
         self._trail_sx: NDArray[np.intp] = np.zeros((NUM_BODIES, self._trail_len), dtype=np.intp)
         self._trail_sy: NDArray[np.intp] = np.zeros((NUM_BODIES, self._trail_len), dtype=np.intp)
 
@@ -107,24 +115,55 @@ class OrbitalHarmonicsView:
         *,
         out: NDArray[np.float32],
     ) -> None:
-        """Compute softened central gravity + radial restoring spring + light damping."""
-        np.sum(pos * pos, axis=1, out=self._r2)
-        np.sqrt(np.maximum(1e-6, self._r2), out=self._r_mag)
+        """Compute central gravity, radial spring/damping, and Keplerian speed regulation."""
+        np.multiply(pos[:, 0], pos[:, 0], out=self._r2)
+        self._r2 += pos[:, 1] * pos[:, 1]
+        np.maximum(self._r2, np.float32(1e-6), out=self._r_mag)
+        np.sqrt(self._r_mag, out=self._r_mag)
 
-        denom = np.power(self._r2 + self._eps2, 1.5)
-        np.divide(np.float32(-g_eff), np.maximum(1e-5, denom), out=self._inv_r3)
+        np.divide(pos[:, 0], self._r_mag, out=self._r_hat[:, 0])
+        np.divide(pos[:, 1], self._r_mag, out=self._r_hat[:, 1])
 
-        out[:, 0] = pos[:, 0] * self._inv_r3
-        out[:, 1] = pos[:, 1] * self._inv_r3
+        np.add(self._r2, self._eps2, out=self._denom)
+        np.power(self._denom, np.float32(1.5), out=self._denom)
+        np.maximum(self._denom, np.float32(1e-5), out=self._denom)
+        np.divide(np.float32(-g_eff), self._denom, out=self._inv_r3)
 
-        # Radial restoring spring toward home radius + radial damping
-        r_err = self._r_mag - self._r_home
-        spring = np.float32(-3.5) * r_err / np.maximum(1e-4, self._r_mag)
-        out[:, 0] += pos[:, 0] * spring - np.float32(0.35) * vel[:, 0]
-        out[:, 1] += pos[:, 1] * spring - np.float32(0.35) * vel[:, 1]
+        np.multiply(pos[:, 0], self._inv_r3, out=out[:, 0])
+        np.multiply(pos[:, 1], self._inv_r3, out=out[:, 1])
+
+        # Decompose velocity into radial (v_rad) and prograde tangential (v_tan) components
+        np.multiply(self._r_hat[:, 0], vel[:, 0], out=self._v_rad)
+        self._v_rad += self._r_hat[:, 1] * vel[:, 1]
+
+        np.multiply(self._r_hat[:, 0], vel[:, 1], out=self._v_tan)
+        self._v_tan -= self._r_hat[:, 1] * vel[:, 0]
+
+        # Radial restoring spring + radial-only damping + smooth inner exclusion barrier
+        np.subtract(self._r_mag, self._r_home, out=self._spring)
+        self._spring *= np.float32(-4.5)
+        self._spring -= np.float32(1.2) * self._v_rad
+
+        barrier_edge = np.float32(self._r_min + 0.04)
+        np.subtract(barrier_edge, self._r_mag, out=self._denom)
+        np.maximum(self._denom, np.float32(0.0), out=self._denom)
+        self._spring += self._denom * np.float32(40.0)
+
+        out[:, 0] += self._r_hat[:, 0] * self._spring
+        out[:, 1] += self._r_hat[:, 1] * self._spring
+
+        # Gently restore tangential speed toward Keplerian orbital speed v_orb = sqrt(g_eff / r)
+        np.maximum(self._r_mag, self._r_min, out=self._denom)
+        np.divide(np.float32(g_eff), self._denom, out=self._v_orb)
+        np.sqrt(self._v_orb, out=self._v_orb)
+        np.subtract(self._v_orb, self._v_tan, out=self._tan_force)
+        self._tan_force *= np.float32(2.5)
+
+        out[:, 0] -= self._r_hat[:, 1] * self._tan_force
+        out[:, 1] += self._r_hat[:, 0] * self._tan_force
 
     def _verlet_step(self, g_eff: float, dt: float) -> None:
-        """Advance 12 bodies via Velocity Verlet with finite/bounds safety guard."""
+        """Advance 12 bodies via Velocity Verlet with inner exclusion and bounds guards."""
         dt_f = np.float32(dt)
         half_dt2 = np.float32(0.5 * dt * dt)
         half_dt = np.float32(0.5 * dt)
@@ -139,13 +178,32 @@ class OrbitalHarmonicsView:
             self.reset()
             return
 
-        r_sq = np.sum(self._pos * self._pos, axis=1)
-        too_far = r_sq > 1.5625  # r > 1.25
+        np.multiply(self._pos[:, 0], self._pos[:, 0], out=self._r2)
+        self._r2 += self._pos[:, 1] * self._pos[:, 1]
+
+        # Inner exclusion barrier: never let planets cross inside r_min > R_sun
+        r_min_sq = float(self._r_min * self._r_min)
+        too_close = self._r2 < r_min_sq
+        if np.any(too_close):
+            r_cur = np.sqrt(np.maximum(1e-8, self._r2[too_close]))
+            rx = self._pos[too_close, 0] / r_cur
+            ry = self._pos[too_close, 1] / r_cur
+            self._pos[too_close, 0] = rx * self._r_min
+            self._pos[too_close, 1] = ry * self._r_min
+
+            # Zero inward radial velocity and preserve/restore prograde tangential speed
+            vr = np.maximum(0.0, rx * self._vel[too_close, 0] + ry * self._vel[too_close, 1])
+            vt_min = float(math.sqrt(g_eff / float(self._r_min)))
+            vt = np.maximum(vt_min, -ry * self._vel[too_close, 0] + rx * self._vel[too_close, 1])
+            self._vel[too_close, 0] = rx * vr - ry * vt
+            self._vel[too_close, 1] = ry * vr + rx * vt
+
+        too_far = self._r2 > 1.5625  # r > 1.25
         if np.any(too_far):
-            scale = np.float32(1.25) / np.sqrt(r_sq[too_far])
+            scale = np.float32(1.25) / np.sqrt(self._r2[too_far])
             self._pos[too_far, 0] *= scale
             self._pos[too_far, 1] *= scale
-            self._vel[too_far] *= np.float32(0.75)
+            self._vel[too_far] *= np.float32(0.85)
 
     def _append_trail(self) -> None:
         """Append current body positions into circular trail buffer."""
@@ -221,7 +279,7 @@ class OrbitalHarmonicsView:
                     self._vel[top_mask, 0] += tx * np.float32(0.35)
                     self._vel[top_mask, 1] += ty * np.float32(0.35)
 
-            substeps = max(1, min(6, math.ceil(dt_safe / 0.02)))
+            substeps = max(1, min(8, math.ceil(dt_safe / 0.0125)))
             sub_dt = dt_safe / substeps
             for _ in range(substeps):
                 self._verlet_step(g_eff, sub_dt)

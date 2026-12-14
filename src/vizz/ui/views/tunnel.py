@@ -59,11 +59,42 @@ class WormholeTunnelView:
             (self._num_rings, self._ring_verts, 3),
             dtype=np.float32,
         )
-        self._angles_buf: NDArray[np.float32] = np.zeros(self._ring_verts, dtype=np.float32)
-        self._radii_buf: NDArray[np.float32] = np.zeros(self._ring_verts, dtype=np.float32)
-        self._cos_buf: NDArray[np.float32] = np.zeros(self._ring_verts, dtype=np.float32)
-        self._sin_buf: NDArray[np.float32] = np.zeros(self._ring_verts, dtype=np.float32)
+        self._angles_2d: NDArray[np.float32] = np.zeros(
+            (self._num_rings, self._ring_verts), dtype=np.float32
+        )
+        self._radii_2d: NDArray[np.float32] = np.zeros(
+            (self._num_rings, self._ring_verts), dtype=np.float32
+        )
+        self._cos_2d: NDArray[np.float32] = np.zeros(
+            (self._num_rings, self._ring_verts), dtype=np.float32
+        )
+        self._sin_2d: NDArray[np.float32] = np.zeros(
+            (self._num_rings, self._ring_verts), dtype=np.float32
+        )
+        self._z_frac_1d: NDArray[np.float32] = np.zeros(self._num_rings, dtype=np.float32)
+        self._cx_1d: NDArray[np.float32] = np.zeros(self._num_rings, dtype=np.float32)
+        self._cy_1d: NDArray[np.float32] = np.zeros(self._num_rings, dtype=np.float32)
         self._bin_sample_idx: NDArray[np.intp] = np.zeros(0, dtype=np.intp)
+
+        half_v = self._ring_verts // 2 + (self._ring_verts % 2)
+        self._mirror_idx: NDArray[np.intp] = np.array(
+            [
+                min(half_v - 1, max(0, v if v < half_v else (self._ring_verts - 1 - v)))
+                for v in range(self._ring_verts)
+            ],
+            dtype=np.intp,
+        )
+
+        # Preallocated batched edge index & color arrays (back-to-front order).
+        self._perim_v0: NDArray[np.int32] = np.arange(self._ring_verts, dtype=np.int32)
+        self._perim_v1: NDArray[np.int32] = (self._perim_v0 + 1) % self._ring_verts
+        self._strut_v: NDArray[np.int32] = np.arange(0, self._ring_verts, 2, dtype=np.int32)
+        max_edges = self._num_rings * self._ring_verts + (self._num_rings - 1) * int(
+            self._strut_v.shape[0]
+        )
+        self._edge_a: NDArray[np.int32] = np.zeros(max_edges, dtype=np.int32)
+        self._edge_b: NDArray[np.int32] = np.zeros(max_edges, dtype=np.int32)
+        self._edge_fg: NDArray[np.int16] = np.zeros(max_edges, dtype=np.int16)
 
         self._curve_phase = 0.0
         self._twist_acc = 0.0
@@ -103,10 +134,7 @@ class WormholeTunnelView:
             self._bin_sample_idx = np.linspace(0, max(0, n - 1), half_v, dtype=np.intp)
 
         half_vals = np.clip(np.asarray(bins, dtype=np.float32)[self._bin_sample_idx], 0.0, 1.0)
-        for v in range(self._ring_verts):
-            mirror_i = v if v < half_v else (self._ring_verts - 1 - v)
-            mirror_i = min(half_v - 1, max(0, mirror_i))
-            deform[v] = half_vals[mirror_i]
+        np.copyto(deform, half_vals[self._mirror_idx])
 
     def render(
         self,
@@ -158,32 +186,28 @@ class WormholeTunnelView:
                 self._near_idx = (self._near_idx + 1) % self._num_rings
                 recycled += 1
 
-        # Build 3D vertices for all rings
+        # Build 3D vertices for all rings in one vectorized (R, V) NumPy pass.
         aperture = 1.25 + 0.35 * bass_c
         bend_x = math.sin(self._curve_phase) * (1.8 + 1.6 * mid_c)
         bend_y = math.cos(self._curve_phase * 0.73) * (1.2 + 1.1 * mid_c)
 
-        angles = self._angles_buf
-        radii = self._radii_buf
-        cos_a = self._cos_buf
-        sin_a = self._sin_buf
-        for r in range(self._num_rings):
-            z_val = float(self._ring_z[r])
-            z_frac = min(1.0, max(0.0, z_val / self._z_far))
-            curve_weight = z_frac * z_frac
-            cx = bend_x * curve_weight
-            cy = bend_y * curve_weight
+        np.divide(self._ring_z, np.float32(self._z_far), out=self._z_frac_1d)
+        np.clip(self._z_frac_1d, np.float32(0.0), np.float32(1.0), out=self._z_frac_1d)
+        np.multiply(self._z_frac_1d, self._z_frac_1d, out=self._z_frac_1d)
+        np.multiply(self._z_frac_1d, np.float32(bend_x), out=self._cx_1d)
+        np.multiply(self._z_frac_1d, np.float32(bend_y), out=self._cy_1d)
 
-            np.add(self._base_angles, self._ring_twist[r], out=angles)
-            np.multiply(self._ring_deform[r], np.float32(0.85), out=radii)
-            radii += np.float32(aperture)
-            np.cos(angles, out=cos_a)
-            np.sin(angles, out=sin_a)
-            np.multiply(radii, cos_a, out=self._verts_3d[r, :, 0])
-            self._verts_3d[r, :, 0] += np.float32(cx)
-            np.multiply(radii, sin_a, out=self._verts_3d[r, :, 1])
-            self._verts_3d[r, :, 1] += np.float32(cy)
-            self._verts_3d[r, :, 2] = z_val
+        np.add(self._base_angles[None, :], self._ring_twist[:, None], out=self._angles_2d)
+        np.multiply(self._ring_deform, np.float32(0.85), out=self._radii_2d)
+        self._radii_2d += np.float32(aperture)
+        np.cos(self._angles_2d, out=self._cos_2d)
+        np.sin(self._angles_2d, out=self._sin_2d)
+
+        np.multiply(self._radii_2d, self._cos_2d, out=self._verts_3d[:, :, 0])
+        self._verts_3d[:, :, 0] += self._cx_1d[:, None]
+        np.multiply(self._radii_2d, self._sin_2d, out=self._verts_3d[:, :, 1])
+        self._verts_3d[:, :, 1] += self._cy_1d[:, None]
+        self._verts_3d[:, :, 2] = self._ring_z[:, None]
 
         flat_verts = self._verts_3d.reshape(-1, 3)
         fov_scale = min(sub_w, sub_h) * 0.92
@@ -196,71 +220,71 @@ class WormholeTunnelView:
             far_z=self._z_far,
         )
 
-        px_r = px.reshape(self._num_rings, self._ring_verts)
-        py_r = py.reshape(self._num_rings, self._ring_verts)
         depth_r = depth_norm.reshape(self._num_rings, self._ring_verts)
-        vis_r = visible.reshape(self._num_rings, self._ring_verts)
-
         ordered = self.ordered_ring_indices()
         fg_highlight = 0.28 * treble_c
 
-        # Render back-to-front (farthest ring -> nearest ring)
+        # Pack all edges back-to-front into preallocated arrays, then batch draw_lines.
+        ea = self._edge_a
+        eb = self._edge_b
+        efg = self._edge_fg
+        rv = self._ring_verts
+        n_struts = int(self._strut_v.shape[0])
+        pos = 0
+
         for k in range(self._num_rings - 1, -1, -1):
             r0 = ordered[k]
             d0 = float(depth_r[r0, 0])
-            # Distance fog: dim at vanishing point, vivid in foreground
             ring_bright = (1.0 - 0.82 * d0) + fg_highlight * (1.0 - d0)
             fg_idx = lut.quantize_level(min(1.0, max(0.06, ring_bright)))
+            base0 = r0 * rv
 
-            # Longitudinal struts from r0 (farther) -> r_nearer (closer)
             if k > 0:
-                r_nearer = ordered[k - 1]
-                for v in range(0, self._ring_verts, 2):
-                    if vis_r[r0, v] and vis_r[r_nearer, v]:
-                        x0, y0 = int(px_r[r0, v]), int(py_r[r0, v])
-                        x1, y1 = int(px_r[r_nearer, v]), int(py_r[r_nearer, v])
-                        if not (
-                            (x0 < 0 and x1 < 0)
-                            or (x0 >= sub_w and x1 >= sub_w)
-                            or (y0 < 0 and y1 < 0)
-                            or (y0 >= sub_h and y1 >= sub_h)
-                        ):
-                            self._canvas.draw_line(x0, y0, x1, y1, fg_idx)
-                    elif vis_r[r0, v] or vis_r[r_nearer, v]:
-                        seg = project_clipped_segment(
-                            self._verts_3d[r0, v],
-                            self._verts_3d[r_nearer, v],
-                            sub_w=sub_w,
-                            sub_h=sub_h,
-                            fov_scale=fov_scale,
-                            near_z=self._z_near,
-                        )
-                        if seg is not None:
-                            self._canvas.draw_line(*seg, fg_idx)
+                base_near = ordered[k - 1] * rv
+                end_s = pos + n_struts
+                ea[pos:end_s] = base0 + self._strut_v
+                eb[pos:end_s] = base_near + self._strut_v
+                efg[pos:end_s] = fg_idx
+                pos = end_s
 
-            # Concentric ring perimeter
-            for v in range(self._ring_verts):
-                vn = (v + 1) % self._ring_verts
-                if vis_r[r0, v] and vis_r[r0, vn]:
-                    x0, y0 = int(px_r[r0, v]), int(py_r[r0, v])
-                    x1, y1 = int(px_r[r0, vn]), int(py_r[r0, vn])
-                    if not (
-                        (x0 < 0 and x1 < 0)
-                        or (x0 >= sub_w and x1 >= sub_w)
-                        or (y0 < 0 and y1 < 0)
-                        or (y0 >= sub_h and y1 >= sub_h)
-                    ):
-                        self._canvas.draw_line(x0, y0, x1, y1, fg_idx)
-                elif vis_r[r0, v] or vis_r[r0, vn]:
-                    seg = project_clipped_segment(
-                        self._verts_3d[r0, v],
-                        self._verts_3d[r0, vn],
-                        sub_w=sub_w,
-                        sub_h=sub_h,
-                        fov_scale=fov_scale,
-                        near_z=self._z_near,
-                    )
-                    if seg is not None:
-                        self._canvas.draw_line(*seg, fg_idx)
+            end_p = pos + rv
+            ea[pos:end_p] = base0 + self._perim_v0
+            eb[pos:end_p] = base0 + self._perim_v1
+            efg[pos:end_p] = fg_idx
+            pos = end_p
+
+        va = ea[:pos]
+        vb = eb[:pos]
+        vfg = efg[:pos]
+        vis_a = visible[va]
+        vis_b = visible[vb]
+        both_vis = vis_a & vis_b
+        if np.any(both_vis):
+            # Batch draw_lines in 3 depth buckets so tiny far rings don't use near max_span.
+            n_total = pos
+            b1 = min(n_total, (self._num_rings // 2) * (rv + n_struts))
+            b2 = min(n_total, b1 + max(1, self._num_rings // 4) * (rv + n_struts))
+            for s, e in ((0, b1), (b1, b2), (b2, n_total)):
+                if s >= e:
+                    continue
+                m = both_vis[s:e]
+                if np.any(m):
+                    vas = va[s:e][m]
+                    vbs = vb[s:e][m]
+                    self._canvas.draw_lines(px[vas], py[vas], px[vbs], py[vbs], vfg[s:e][m])
+
+        partial = vis_a ^ vis_b
+        if np.any(partial):
+            for idx_p in np.flatnonzero(partial):
+                seg = project_clipped_segment(
+                    flat_verts[int(va[idx_p])],
+                    flat_verts[int(vb[idx_p])],
+                    sub_w=sub_w,
+                    sub_h=sub_h,
+                    fov_scale=fov_scale,
+                    near_z=self._z_near,
+                )
+                if seg is not None:
+                    self._canvas.draw_line(*seg, int(vfg[idx_p]))
 
         self._canvas.blit_to(grid, row_offset=row_offset)

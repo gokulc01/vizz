@@ -11,13 +11,13 @@ A lightweight, 60+ FPS, 24-bit Truecolor terminal music visualizer for Linux fea
   2. `vectorscope` — Stereo Lissajous (`L` vs `R`) on a 2×4 Braille canvas
   3. `waveform` — Rising-edge zero-crossing stabilized oscilloscope on a 2×4 Braille canvas
   4. `mirror_spectrum` — Center-split stereo mirror spectrum (Left up, Right down) with peak-hold
-  5. `doom_fire` — FFT + beat-seeded cellular automaton flame on a 2× vertical half-block (`▀`) canvas
-  6. `wireframe` — 3D audio-reactive low-poly torus with normal displacement driven by bass, mid, treble, and beats
-  7. `terrain` — Synthwave Terrain Flyover: 3D receding FFT-sculpted canyon wireframe with retro horizon sun
+  5. `doom_fire` — Dynamic FFT + beat-seeded cellular automaton inferno with crosswind shear and rising ember sparks on a 2× vertical half-block (`▀`) canvas
+  6. `wireframe` — 3D audio-reactive low-poly torus with smoothed normal displacement driven by bass, mid, treble, and beats
+  7. `terrain` — Synthwave Terrain Flyover: deep-horizon 3D receding FFT-sculpted canyon wireframe with compact retro horizon sun
   8. `lorenz` — 3D Strange Attractor (Lorenz) with RK4 integration, audio-modulated `rho`, and depth/age-faded trail
   9. `helix` — 3D Double Helix (Stereo DNA) with Left/Right radial displacement and painter's-order depth sorting
   10. `tunnel` — Infinite Wormhole Tunnel with curving vanishing point and FFT-sculpted concentric rings
-  11. `orbital` — Orbital Harmonics: 12-body Velocity Verlet gravity well mapped to pitch classes `C`–`B`
+  11. `orbital` — Orbital Harmonics: 12-body Keplerian Velocity Verlet gravity well mapped to pitch classes `C`–`B`
   12. `radial` — Radial / Polar Spectrum with 72 mirrored spokes, rotation, and floating peak-hold tips
   13. `kaleidoscope` — Polar Kaleidoscope: mirror-symmetric stained-glass mandala on the 2× vertical half-block (`▀`) canvas
   14. `moire` — Moiré Wave Interference: orbiting concentric wave emitters forming curving optical fringes

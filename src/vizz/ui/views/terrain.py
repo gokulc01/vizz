@@ -21,8 +21,8 @@ class SynthwaveTerrainView:
         width: int = 80,
         height: int = 24,
         *,
-        rows: int = 20,
-        cols: int = 24,
+        rows: int = 22,
+        cols: int = 20,
     ) -> None:
         self._rows = max(4, rows)
         self._cols = max(6, cols)
@@ -33,25 +33,27 @@ class SynthwaveTerrainView:
         self._head = 0
         self._z_frac = 0.0
 
-        # Synthwave canyon envelope: flat center highway, rising outer mountain ridges
+        # Synthwave canyon envelope: limited center valley movement + tall outer mountain ridges
         x_norm = np.linspace(-1.0, 1.0, self._cols, dtype=np.float32)
         abs_x = np.abs(x_norm)
-        canyon = np.where(
-            abs_x < 0.22,
-            0.06,
-            np.power(np.maximum(0.0, (abs_x - 0.22) / 0.78), 1.45),
-        )
-        self._canyon_env: NDArray[np.float32] = np.clip(canyon, 0.06, 1.0).astype(np.float32)
+        canyon = 0.26 + 0.74 * np.power(abs_x, 1.65)
+        self._canyon_env: NDArray[np.float32] = np.clip(canyon, 0.26, 1.0).astype(np.float32)
 
         # Preallocated 3D vertex buffer (rows * cols, 3) and X/Z coordinates
-        self._x_coords: NDArray[np.float32] = np.linspace(-6.5, 6.5, self._cols, dtype=np.float32)
+        self._x_coords: NDArray[np.float32] = np.linspace(-7.2, 7.2, self._cols, dtype=np.float32)
         self._verts_3d: NDArray[np.float32] = np.zeros(
             (self._rows * self._cols, 3), dtype=np.float32
         )
         self._ordered_h: NDArray[np.float32] = np.zeros((self._rows, self._cols), dtype=np.float32)
+        self._bright_grid: NDArray[np.float32] = np.zeros(
+            (self._rows, self._cols), dtype=np.float32
+        )
+        self._fg_grid: NDArray[np.int16] = np.zeros((self._rows, self._cols), dtype=np.int16)
+        self._row_indices: NDArray[np.float32] = np.arange(self._rows, dtype=np.float32)
+        self._z_rows: NDArray[np.float32] = np.zeros(self._rows, dtype=np.float32)
         self._bin_sample_idx: NDArray[np.intp] = np.zeros(0, dtype=np.intp)
         self._near_z = 0.45
-        self._far_z = 11.5
+        self._far_z = 18.5
         self._dz = (self._far_z - self._near_z) / max(1, self._rows - 1)
 
     @property
@@ -94,12 +96,12 @@ class SynthwaveTerrainView:
         bass: float,
         lut: ThemeLUT,
     ) -> None:
-        """Draw a stylized retro synthwave sun arc above the far horizon."""
+        """Draw a compact retro synthwave sun arc above the far horizon."""
         cx = sub_w * 0.5
-        radius = max(6.0, min(sub_w * 0.16, sub_h * 0.34) * (1.0 + 0.18 * bass))
+        radius = max(4.5, min(sub_w * 0.12, sub_h * 0.25) * (1.0 + 0.14 * bass))
         sun_fg = lut.quantize_level(min(1.0, 0.55 + 0.45 * bass))
 
-        steps = 28
+        steps = 24
         prev_x: int | None = None
         prev_y: int | None = None
         for i in range(steps + 1):
@@ -111,7 +113,7 @@ class SynthwaveTerrainView:
             prev_x, prev_y = sx, sy
 
         # Retro scanline bars across the sun disc
-        for frac in (0.25, 0.5, 0.72):
+        for frac in (0.26, 0.52, 0.76):
             dy = radius * frac
             half_chord = math.sqrt(max(0.0, radius * radius - dy * dy))
             sy = int(round(horizon_sy - dy))
@@ -151,9 +153,10 @@ class SynthwaveTerrainView:
                 self._seed_horizon_row(bins)
 
         # Build ordered (rows, cols) heights: row 0 = nearest, row rows-1 = far horizon
-        for r in range(self._rows):
-            src_idx = (self._head + r) % self._rows
-            self._ordered_h[r] = self._heights[src_idx]
+        tail = self._rows - self._head
+        self._ordered_h[:tail] = self._heights[self._head :]
+        if self._head > 0:
+            self._ordered_h[tail:] = self._heights[: self._head]
 
         # Populate preallocated (rows * cols, 3) camera-space vertices
         verts_view = self._verts_3d.reshape(self._rows, self._cols, 3)
@@ -161,14 +164,13 @@ class SynthwaveTerrainView:
         height_scale = 2.4
         verts_view[:, :, 1] = -1.65 + self._ordered_h * height_scale
 
-        z_rows = (
-            self._near_z
-            + (np.arange(self._rows, dtype=np.float32) - np.float32(self._z_frac)) * self._dz
-        )
-        verts_view[:, :, 2] = z_rows[:, None]
+        np.subtract(self._row_indices, np.float32(self._z_frac), out=self._z_rows)
+        np.multiply(self._z_rows, np.float32(self._dz), out=self._z_rows)
+        self._z_rows += np.float32(self._near_z)
+        verts_view[:, :, 2] = self._z_rows[:, None]
 
         fov_scale = min(sub_w, sub_h) * 1.15
-        center_y_frac = 0.36
+        center_y_frac = 0.32
 
         px, py, depth_norm, visible = project_points(
             self._verts_3d,
@@ -193,32 +195,49 @@ class SynthwaveTerrainView:
         # Draw back-to-front (far horizon -> near camera) via batched draw_lines
         bass_boost = np.float32(0.25 * min(1.0, max(0.0, bass)))
         treble_boost = np.float32(0.35 * min(1.0, max(0.0, treble)))
-        bright_grid = (
-            (np.float32(1.0) - np.float32(0.78) * depth_grid)
-            + bass_boost * (np.float32(1.0) - depth_grid)
-            + treble_boost * self._ordered_h
-        )
-        fg_grid = np.clip(
-            np.rint(np.clip(bright_grid, 0.08, 1.0) * np.float32(PALETTE_SIZE - 1)),
-            0,
-            PALETTE_SIZE - 1,
-        ).astype(np.int16)
+        bright = self._bright_grid
+        np.multiply(depth_grid, np.float32(-0.70), out=bright)
+        bright += np.float32(1.0)
+        if bass_boost > 0.0:
+            bright += bass_boost * (np.float32(1.0) - depth_grid)
+        if treble_boost > 0.0:
+            bright += treble_boost * self._ordered_h
+        np.clip(bright, np.float32(0.12), np.float32(1.0), out=bright)
+        bright *= np.float32(PALETTE_SIZE - 1)
+        np.rint(bright, out=bright)
+        np.copyto(self._fg_grid, bright, casting="unsafe")
+        fg_grid = self._fg_grid
 
-        for r in range(self._rows - 1, -1, -1):
-            row_fg = fg_grid[r, :-1]
-            vis_t = vis_grid[r, :-1] & vis_grid[r, 1:]
+        # Batch all visible transverse edges (back-to-front: row rows-1 down to 0)
+        if np.all(vis_grid):
+            self._canvas.draw_lines(
+                px_grid[::-1, :-1].ravel(),
+                py_grid[::-1, :-1].ravel(),
+                px_grid[::-1, 1:].ravel(),
+                py_grid[::-1, 1:].ravel(),
+                fg_grid[::-1, :-1].ravel(),
+            )
+            self._canvas.draw_lines(
+                px_grid[:0:-1, :].ravel(),
+                py_grid[:0:-1, :].ravel(),
+                px_grid[-2::-1, :].ravel(),
+                py_grid[-2::-1, :].ravel(),
+                fg_grid[:0:-1, :].ravel(),
+            )
+        else:
+            vis_t = vis_grid[::-1, :-1] & vis_grid[::-1, 1:]
             if np.any(vis_t):
                 self._canvas.draw_lines(
-                    px_grid[r, :-1][vis_t],
-                    py_grid[r, :-1][vis_t],
-                    px_grid[r, 1:][vis_t],
-                    py_grid[r, 1:][vis_t],
-                    row_fg[vis_t],
+                    px_grid[::-1, :-1][vis_t],
+                    py_grid[::-1, :-1][vis_t],
+                    px_grid[::-1, 1:][vis_t],
+                    py_grid[::-1, 1:][vis_t],
+                    fg_grid[::-1, :-1][vis_t],
                 )
-            clip_t = vis_grid[r, :-1] ^ vis_grid[r, 1:]
+            clip_t = vis_grid[:, :-1] ^ vis_grid[:, 1:]
             if np.any(clip_t):
-                for c in np.flatnonzero(clip_t):
-                    idx0 = r * self._cols + int(c)
+                for r, c in np.argwhere(clip_t):
+                    idx0 = int(r) * self._cols + int(c)
                     seg = project_clipped_segment(
                         self._verts_3d[idx0],
                         self._verts_3d[idx0 + 1],
@@ -231,31 +250,32 @@ class SynthwaveTerrainView:
                     if seg is not None:
                         self._canvas.draw_line(*seg, int(fg_grid[r, c]))
 
-            if r > 0:
-                vis_l = vis_grid[r, :] & vis_grid[r - 1, :]
-                if np.any(vis_l):
-                    self._canvas.draw_lines(
-                        px_grid[r, :][vis_l],
-                        py_grid[r, :][vis_l],
-                        px_grid[r - 1, :][vis_l],
-                        py_grid[r - 1, :][vis_l],
-                        fg_grid[r, :][vis_l],
+            # Batch all visible longitudinal edges (back-to-front: row rows-1 down to 1)
+            vis_l = vis_grid[:0:-1, :] & vis_grid[-2::-1, :]
+            if np.any(vis_l):
+                self._canvas.draw_lines(
+                    px_grid[:0:-1, :][vis_l],
+                    py_grid[:0:-1, :][vis_l],
+                    px_grid[-2::-1, :][vis_l],
+                    py_grid[-2::-1, :][vis_l],
+                    fg_grid[:0:-1, :][vis_l],
+                )
+            clip_l = vis_grid[1:, :] ^ vis_grid[:-1, :]
+            if np.any(clip_l):
+                for r_off, c in np.argwhere(clip_l):
+                    r = int(r_off) + 1
+                    idx0 = r * self._cols + int(c)
+                    idx_prev = (r - 1) * self._cols + int(c)
+                    seg = project_clipped_segment(
+                        self._verts_3d[idx0],
+                        self._verts_3d[idx_prev],
+                        sub_w=sub_w,
+                        sub_h=sub_h,
+                        fov_scale=fov_scale,
+                        near_z=self._near_z,
+                        center_y_frac=center_y_frac,
                     )
-                clip_l = vis_grid[r, :] ^ vis_grid[r - 1, :]
-                if np.any(clip_l):
-                    for c in np.flatnonzero(clip_l):
-                        idx0 = r * self._cols + int(c)
-                        idx_prev = (r - 1) * self._cols + int(c)
-                        seg = project_clipped_segment(
-                            self._verts_3d[idx0],
-                            self._verts_3d[idx_prev],
-                            sub_w=sub_w,
-                            sub_h=sub_h,
-                            fov_scale=fov_scale,
-                            near_z=self._near_z,
-                            center_y_frac=center_y_frac,
-                        )
-                        if seg is not None:
-                            self._canvas.draw_line(*seg, int(fg_grid[r, c]))
+                    if seg is not None:
+                        self._canvas.draw_line(*seg, int(fg_grid[r, c]))
 
         self._canvas.blit_to(grid, row_offset=row_offset)

@@ -16,6 +16,7 @@ NUM_PARTICLES = 2048
 _WELL_RING_ANGLES = np.linspace(0.0, 2.0 * math.pi, 12, endpoint=False, dtype=np.float32)
 _WELL_RING_COS = np.cos(_WELL_RING_ANGLES).astype(np.float32)
 _WELL_RING_SIN = np.sin(_WELL_RING_ANGLES).astype(np.float32)
+_BAND_TILT = np.linspace(0.75, 1.35, NUM_WELLS, dtype=np.float32)
 
 
 class GravitySwarmView:
@@ -50,11 +51,13 @@ class GravitySwarmView:
         )
         self._curl_ang: NDArray[np.float32] = np.zeros(n, dtype=np.float32)
 
-        # 8 fixed-X, vertically-drifting frequency wells.
-        self._wx: NDArray[np.float32] = np.linspace(-0.82, 0.82, k, dtype=np.float32)
+        # 8 fixed-X, static frequency wells inset from both walls for full halo clearance.
+        self._wx: NDArray[np.float32] = np.linspace(-0.70, 0.70, k, dtype=np.float32)
         self._wy: NDArray[np.float32] = np.zeros(k, dtype=np.float32)
         self._well_mass: NDArray[np.float32] = np.full(k, 0.08, dtype=np.float32)
         self._band_smooth: NDArray[np.float32] = np.zeros(k, dtype=np.float32)
+        self._band_avg: NDArray[np.float32] = np.zeros(k, dtype=np.float32)
+        self._band_score: NDArray[np.float32] = np.zeros(k, dtype=np.float32)
         self._well_phases: NDArray[np.float32] = np.linspace(
             0.0, 2.0 * math.pi, k, endpoint=False, dtype=np.float32
         )
@@ -117,9 +120,16 @@ class GravitySwarmView:
 
         self._drift_t += dt
         self._well_mass.fill(0.0)
-        dom = int(np.argmax(self._band_smooth))
-        e = float(self._band_smooth[dom])
-        self._well_mass[dom] = np.float32(0.08 + 1.85 * (e**1.1))
+        self._band_avg += np.float32(0.02) * (self._band_smooth - self._band_avg)
+        if float(np.max(self._band_smooth)) >= 0.015:
+            # Score bands by perceptual tilt + surge above slow average so mids/highs win too.
+            np.subtract(self._band_smooth, self._band_avg, out=self._band_score)
+            np.maximum(np.float32(0.0), self._band_score, out=self._band_score)
+            np.multiply(self._band_score, np.float32(1.6), out=self._band_score)
+            self._band_score += self._band_smooth * _BAND_TILT
+            dom = int(np.argmax(self._band_score))
+            e = float(self._band_smooth[dom])
+            self._well_mass[dom] = np.float32(0.08 + 1.85 * (e**1.1))
 
     def _step_particles(self, *, dt: float) -> None:
         """Advance particle positions & velocities with repulsive-core gravity + swirl."""

@@ -1,6 +1,6 @@
 # Maintainer: gokul
 pkgname=vizz
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='Lightweight 60+ FPS 24-bit Truecolor terminal music visualizer for Linux'
 arch=('any')

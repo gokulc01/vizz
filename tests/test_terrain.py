@@ -33,6 +33,8 @@ def test_terrain_ring_buffer_wrap_around_and_flat_silence_baseline() -> None:
         view.render(grid, loud, bass=0.8, treble=0.6, beat_intensity=1.0, lut=lut, dt=0.15)
     assert np.all(np.isfinite(view.heights))
     assert float(np.max(view.heights)) > 0.5
+    mid = view.heights.shape[1] // 2
+    assert 0.15 < float(np.max(view.heights[:, mid])) < float(np.max(view.heights)) * 0.5
 
     view.reset()
     np.testing.assert_allclose(view.heights, 0.0)
@@ -120,3 +122,90 @@ def test_fps_cycling_presets() -> None:
     assert state.cycle_fps() == 30
     assert state.cycle_fps() == 60
     assert VisualMode.TERRAIN.value == "terrain"
+
+
+def test_terrain_extended_horizon_depth_and_compact_sun() -> None:
+    view = SynthwaveTerrainView(width=120, height=40)
+    assert view._far_z >= 18.0
+    assert view._rows == 22
+    assert view._verts_3d.shape == (22 * 20, 3)
+
+    grid = CellGrid(120, 40)
+    _, theme = get_theme("synthwave")
+    lut = ThemeLUT(theme, height=39)
+    bins = np.zeros(120, dtype=np.float32)
+
+    view.render(
+        grid,
+        bins,
+        bass=0.0,
+        treble=0.0,
+        beat_intensity=0.0,
+        lut=lut,
+        dt=1.0 / 60.0,
+        row_offset=1,
+        animate=True,
+    )
+    assert np.all(np.isfinite(view._verts_3d))
+    # Farthest row should reach near _far_z
+    assert float(np.max(view._verts_3d[:, 2])) >= 17.5
+
+
+def test_terrain_300_frame_extreme_audio_stability() -> None:
+    view = SynthwaveTerrainView(width=120, height=40)
+    grid = CellGrid(120, 40)
+    _, theme = get_theme("cyberpunk")
+    lut = ThemeLUT(theme, height=39)
+    bins = np.full(120, 1.0, dtype=np.float32)
+
+    for _ in range(300):
+        grid.clear()
+        view.render(
+            grid,
+            bins,
+            bass=1.0,
+            treble=1.0,
+            beat_intensity=1.0,
+            lut=lut,
+            dt=3.0 / 60.0,
+            row_offset=1,
+            animate=True,
+        )
+        assert np.all(np.isfinite(view.heights))
+        assert np.all(np.isfinite(view._verts_3d))
+
+
+def test_terrain_resize_and_themes_smoke() -> None:
+    sizes = [(40, 12), (120, 40), (200, 50)]
+    theme_names = ["cyberpunk", "synthwave", "rgb_loop"]
+    view = SynthwaveTerrainView(width=40, height=12)
+    grid = CellGrid(40, 12)
+    buf = io.BytesIO()
+    renderer = FrameRenderer(stream=buf)
+
+    for theme_name in theme_names:
+        _, theme = get_theme(theme_name)
+        lut = ThemeLUT(theme, height=11)
+        for w, h in sizes:
+            plot_h = max(1, h - 1)
+            lut.rebuild(theme, plot_h)
+            lut.update(1.0 / 60.0)
+            grid.resize(w, h)
+            grid.clear()
+            renderer.invalidate()
+
+            bins = np.linspace(0.1, 0.95, w, dtype=np.float32)
+            view.render(
+                grid,
+                bins,
+                bass=0.6,
+                treble=0.7,
+                beat_intensity=0.8,
+                lut=lut,
+                dt=1.0 / 60.0,
+                row_offset=1,
+                animate=True,
+            )
+            payload = renderer.render(grid, lut)
+            assert len(payload) > 0
+            assert np.all(np.isfinite(view._verts_3d))
